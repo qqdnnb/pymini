@@ -61,7 +61,7 @@ if [ -d "$HERE/res" ]; then
 fi
 "$BT/aapt2" link -o "$BUILD/base.apk" -I "$AJAR" --manifest "$HERE/AndroidManifest.xml" \
   -A "$ASSETS" "${RES_ARG[@]}" --min-sdk-version 23 --target-sdk-version 33 \
-  --version-code 8 --version-name "0.11.0"
+  --version-code 9 --version-name "0.12.0"
 
 cd "$BUILD"
 cp base.apk unsigned.apk
@@ -69,12 +69,15 @@ zip -q -j unsigned.apk dex/classes.dex
 "$BT/zipalign" -f -p 4 unsigned.apk aligned.apk
 
 echo "[6/6] 签名"
-KS=$HERE/debug.keystore
+# 固定发布密钥（pymini-release.keystore，口令 android，仅用于侧载升级，不要用于上架）
+KS=${KEYSTORE:-$HERE/pymini-release.keystore}
+KS_PASS=${KEYSTORE_PASS:-android}
+KEY_ALIAS=${KEY_ALIAS:-pymini}
 if [ ! -f "$KS" ]; then
-  keytool -genkeypair -v -keystore "$KS" -storepass android -keypass android \
-    -alias pymini -keyalg RSA -keysize 2048 -validity 3650 \
+  keytool -genkeypair -v -keystore "$KS" -storepass "$KS_PASS" -keypass "$KS_PASS" \
+    -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
     -dname "CN=pymini, O=pymini, C=CN" >/dev/null 2>&1
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
+"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
   --v1-signing-enabled true --v2-signing-enabled true --out "$OUT" aligned.apk
 echo "OK -> $OUT"

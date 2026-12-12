@@ -53,7 +53,7 @@ pymini -c "print(1 + 2)"
 
 ## 安卓 App（APK）
 
-下载安装包：<https://github.com/qqdnnb/pymini/releases/download/v0.11.0-android/pymini-android.apk>
+下载安装包：<https://github.com/qqdnnb/pymini/releases/latest>
 
 App 是一个离线的移动 IDE：
 
@@ -123,6 +123,11 @@ end })
 
 VS Code / Emacs 用任意通用 LSP 客户端，把启动命令配成 `pm lsp` 即可。
 服务只做单文件、全量同步，没有跨文件跳转与类型推断。
+
+## 签名
+
+APK 用仓库内固定的 `android/pymini-release.keystore`（口令 `android`）签名，与前几个版本一致，
+可直接覆盖升级；该密钥仅用于侧载，正式上架请改用你自己的密钥。Release 附 `SHA256SUMS`。
 
 ## 已知差异（有意保留的简化）
 

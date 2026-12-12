@@ -164,7 +164,13 @@
 停止：默认主线程分步执行，只能在语句边界停止；设置里开启「Worker 运行」后代码跑在独立线程，
 `「停止」= terminate Worker`，长循环也能立刻中断（代价：首次启动慢、内存翻倍；Worker 加载失败自动回退主线程）。
 
-## 10. 测试
+## 10. 签名与分发
+
+APK 用仓库里的 `android/pymini-release.keystore`（口令 `android`，别名 `pymini`）签名，
+与 0.4–0.11 的签名一致，可直接覆盖升级。这个密钥只用于侧载演示，**不要用于应用商店**
+（上架必须换成你自己的正式密钥）。Release 里同时提供 `SHA256SUMS` 供校验。
+
+## 11. 测试
 
 ```bash
 ./pm test
@@ -176,3 +182,5 @@ python3 -m unittest discover -s tests
 - `tests/test_examples.py`：`examples/` 下 20+ 个脚本逐个和 `python3` 比 stdout/stderr/退出码。
 - `tests/test_dx.py`：语法高亮、补全、智能提示、`help()`、`--highlight` 的测试。
 - `tests/test_lsp.py`：LSP 的 initialize、诊断、补全、悬停、文档符号、变更推送测试。
+- `tests/test_corpus.py`：`tests/corpus/` 下 12 个真实小程序与 `python3` 逐字对照。
+- `tests/test_js.py`：用 node 在无浏览器环境里测试前端工作区模型（没有 node 时跳过）。
