@@ -1,0 +1,91 @@
+# pymini
+
+用 Python 从零写的一个 Python 解释器：**自己实现**词法分析、语法分析、编译成字节码、虚拟机执行，
+不借用宿主 Python 的 `ast` / `compile` / `exec` 来完成任务。
+
+目标不是做第二个 CPython，而是让常见的 Python 写法能真的跑起来：
+变量、控制流、函数、类、异常、生成器、推导式、f-string、模块导入、常用标准库、文件读写、交互界面。
+
+## 快速开始
+
+```bash
+./pm -c "print(1 + 2 * 3)"        # 直接跑一段代码
+./pm examples/primes_sieve.py     # 跑脚本
+./pm                              # 交互界面（Ctrl-D 或 exit() 退出）
+./pm -m itertools                 # 像脚本一样跑一个模块
+./pm test                         # 一键自检：单元测试 + 与 python3 的对照测试
+```
+
+手机上（Ubuntu / proot）也可以直接用，不依赖第三方库。
+
+## 现在能跑什么
+
+- 值：int / float / 复数 / 字符串 / bytes 不支持（会明确报错）/ True/False/None
+- 容器：列表、元组、字典、集合，下标、切片（含负数与步长）、解包、`*` 展开
+- 控制流：if/elif/else、while/else、for/else、break/continue、match 未实现
+- 函数：位置参数、默认值、`*args`、`**kwargs`、关键字调用、递归、lambda、闭包、`global`/`nonlocal`
+- 类：继承、多继承（C3 MRO）、`super()`、`@property`、`@staticmethod`、`@classmethod`、
+  装饰器（含带参数的装饰器）、运算符重载等魔法方法
+- 异常：`try/except/else/finally`、`raise`（类/实例/裸重抛）、`assert`、内建异常类体系、
+  未捕获异常的调用栈（外层在前、带源码行）
+- 生成器：`yield`、`yield from`、`next()`、生成器推导式；不支持 `send()`/`throw()`
+- 推导式：列表 / 集合 / 字典 / 生成器，多 `for`、`if`
+- f-string：表达式、`!r`/`!s`、格式说明符、`{{}}`、`{x=}`
+- 模块：`import`、`from ... import`、`from ... import *`、`sys.path` 搜索、包、模块缓存、`./pm -m`
+- 标准库：`sys` `math` `os`（含 `os.path`）`time` `random` `json` `re` `collections` `string`；
+  `itertools`、`functools` 是用 pymini 自己写的
+- 文件：`open()` 文本模式，`read/readline/readlines/write/writelines/seek/tell/close`、`with`、逐行遍历
+- 交互界面：表达式显示 repr、`_` 记住上次结果、报错不退出、多行输入
+
+## 已知差异（有意保留的简化）
+
+- 不做：`async`/`await`、`match/case`、`__slots__`、元类、C 扩展、真正多线程、`.pyc`
+- 生成器只支持 `next()`；`yield from` 的返回值固定是 `None`
+- f-string 的格式说明符里不能再套 `{}`（动态宽度）
+- `raise ... from ...`、异常链 `__context__`、`except*` 未实现
+- `with` 块内 `return` 会跳过 `__exit__`（`try/finally` 的 `return` 行为是对的）
+- 回溯里没有 CPython 的 `^^^^` 位置标记，只有文件/行号/源码行
+- 标准库只是常用子集，`math`/`os`/`json` 等借助宿主能力实现
+- 类体的临时变量对方法可见（CPython 不可见），属于简化实现
+- 链式比较会先把所有比较数求值（CPython 短路），只有带副作用时才看得出差别
+
+## 目录结构
+
+```
+pm                    启动脚本
+pymini/
+  lexer.py            词法分析（缩进、字符串、f-string、数字）
+  parser.py           递归下降 + 运算符优先级，产出语法树
+  nodes.py            语法树节点
+  compiler.py         语法树 -> 字节码（含作用域、闭包、异常块、生成器标记）
+  code.py             字节码容器与反汇编
+  vm.py               栈式虚拟机（帧栈、闭包链、异常展开、生成器挂起）
+  values.py           值、对象模型、运算与属性派发、异常类体系
+  builtins_.py        内建函数
+  files.py            open() 的文件对象
+  importlib_.py       模块导入与宿主标准库适配
+  repl.py             交互界面
+  cli.py              命令行
+  stdlib/             用 pymini 自己写的库（itertools、functools）
+tests/                单元测试 + 与 CPython 的差分测试
+examples/             示例脚本（每个都和 python3 输出逐字对照）
+docs/                  SPEC（详细覆盖面）、ROADMAP（进度与差异）
+```
+
+## 自检
+
+```bash
+./pm test                 # 全部测试
+python3 -m unittest discover -s tests
+```
+
+测试里有两类关键检查：
+
+1. **差分测试**：同一段代码分别交给 pymini 和 `python3 -c`，比较 stdout/stderr/退出码。
+2. **示例对照**：`examples/*.py` 每个脚本两端输出必须逐字一致。
+
+## 怎么实现的（一句话版）
+
+源码 → 词法 token → 语法树 → 字节码 → 虚拟机。函数/生成器共用"帧"，闭包靠帧链，
+异常靠每帧的块栈展开，`with`/`try/finally` 在编译期整理成跳转与补跑。
+详细说明见 [docs/SPEC.md](docs/SPEC.md)。

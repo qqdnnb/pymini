@@ -1,0 +1,124 @@
+# pymini 规范与实现说明
+
+本文记录 pymini 支持的语法/语义范围、实现结构，以及和 CPython 的已知差异。
+任何一项"不支持"的行为都应该是**明确报错**，而不是悄悄算错。
+
+## 1. 总体结构
+
+```
+源码
+ └─ lexer.py     词法：缩进、隐式/显式续行、数字、字符串、f-string 拆分
+ └─ parser.py    语法：递归下降 + Pratt 表达式优先级，产出 nodes.py 的语法树
+ └─ compiler.py  编译：语法树 -> code.py 的字节码（作用域/闭包/异常块/生成器标记）
+ └─ vm.py        执行：帧栈 + 值栈 + 块栈；调用、异常展开、生成器挂起
+```
+
+- 表达式语句的求值顺序与 CPython 一致（左→右），赋值先算右侧。
+- 模块与函数都用 `Frame`；函数的 `enclosing` 指向定义处的帧，因此闭包按词法作用域工作。
+- 每个帧有一个**块栈**（`try`/`finally` 块），异常时逐块展开；`finally` 在异常路径上补跑后重抛。
+- 生成器就是一个可挂起的帧：`yield` 返回控制权，`next()` 从这里继续。
+- 内建函数需要回调用户代码时（`sorted(key=)`、`map`、`super` 等）通过 `VM.invoke`。
+
+## 2. 词法
+
+| 项目 | 状态 |
+|---|---|
+| 缩进 / 反缩进（INDENT / DEDENT） | 支持；tab 与空格混用会报错 |
+| 空行、注释、行尾反斜杠续行 | 支持 |
+| 括号内隐式续行 | 支持 |
+| 十进制 / 0x / 0o / 0b / 下划线 / 浮点 / 科学计数 / 虚数 | 支持 |
+| 字符串：单双引号、三引号、r 前缀、常用转义（`\n \t \x \u \0 \\` 等） | 支持 |
+| f-string（`{expr!r:spec}`、`{{}}`、`{x=}`） | 支持 |
+| b"" 字节串 | 明确报"未实现" |
+| 编码声明（`# -*- coding: -*-`） | 忽略（一律按 UTF-8 读，兼容 BOM） |
+
+## 3. 语法
+
+| 语句 | 状态 |
+|---|---|
+| 表达式语句、分号分隔多语句 | 支持 |
+| 赋值、链式赋值、增量赋值、多目标解包、带 `*` 解包 | 支持 |
+| `if/elif/else`、`while/else`、`for/else`、`break/continue`、`pass` | 支持 |
+| `def`（默认值、`*args`、`**kwargs`、关键字调用、注解忽略） | 支持 |
+| `return`、`yield`、`yield from`、`lambda` | 支持 |
+| `class`（继承、多继承、装饰器） | 支持 |
+| `try/except/else/finally`、`raise`、`assert`、`with` | 支持 |
+| `global`、`nonlocal`、`del` | 支持 |
+| `import` / `from ... import` / `as` / `*` | 支持 |
+| 装饰器（函数、类、带参数、叠加） | 支持 |
+| `match/case`、`async/await`、`with (...)` 括号多上下文、相对导入 | 未实现（明确报错） |
+
+表达式：括号、调用（含 `*`/`**` 展开）、属性、下标与切片、全部一元/二元/比较/布尔运算、
+链式比较、条件表达式、lambda、四种推导式、f-string、`await`（未实现）。
+
+## 4. 对象模型
+
+- 基础值直接使用宿主对象：`int/float/complex/str/tuple/list/dict/set/frozenset/bool/None`。
+- 自建对象：`PyFunction`（含闭包帧）、`PyClass`（C3 MRO、`module` 名）、`PyInstance`、
+  `PyMethod`、`PySuper`、`Property`、`staticmethod`/`classmethod` 包装、`PyModule`、`PyGenerator`。
+- 属性访问顺序：实例字典 → 类型 MRO → `__getattr__`；`property` 会调用 getter。
+- 宿主对象（字符串、列表、字典等）的属性直接落到宿主的绑定方法，因此 `"x".upper()`、
+  `d.items()` 这类方法天然可用。
+- 魔法方法派发：`__add__` 等二元运算、`__eq__` 等比较、`__bool__`/`__len__`、
+  `__getitem__`/`__setitem__`/`__delitem__`、`__iter__`、`__contains__`、`__call__`、
+  `__repr__`/`__str__`/`__format__`、`__enter__`/`__exit__`。
+- 类型对象：内建类型映射到 `type()` 返回的 `<class 'int'>` 这类对象；
+  `isinstance`/`issubclass` 支持用户类、内建类型与 `int` 这类转换函数。
+- 异常类体系：`BaseException` 之下的 `Exception/ArithmeticError/LookupError/...`，
+  用户可继承；`raise` 支持异常类、实例、裸重抛。
+- 未捕获异常：打印 `Traceback (most recent call last):` + 各帧（外层在前）+ `类型: 消息`。
+
+## 5. 内建函数一览
+
+- 输出/类型：`print(sep,end,file)`、`str`、`repr`、`type`、`bool`、`int`、`float`、`abs`、`round`
+- 容器：`list`、`tuple`、`dict`、`set`、`frozenset`、`len`、`sorted`、`min`、`max`、`sum`、`any`、`all`
+- 迭代：`range`、`enumerate`、`zip`、`map`、`filter`、`reversed`、`iter`、`next`、`slice`
+- 反射：`isinstance`、`issubclass`、`getattr`、`setattr`、`hasattr`、`delattr`、`callable`、`id`
+- 转换：`chr`、`ord`、`hex`、`oct`、`bin`、`divmod`、`pow`
+- 对象/协议：`object`、`super`、`property`、`staticmethod`、`classmethod`、`open`
+- 退出：`exit`/`quit`（抛 SystemExit，命令行映射成退出码）
+
+## 6. 标准库
+
+| 模块 | 实现方式 | 覆盖 |
+|---|---|---|
+| `sys` | 宿主适配 | `argv` `path` `modules` `stdout/stderr` `exit` `maxsize` `version` `platform` `getrecursionlimit` |
+| `math` | 宿主适配 | 常量与 sqrt/floor/ceil/log/trig/gcd/factorial/comb 等 |
+| `os`、`os.path` | 宿主适配 | getcwd/listdir/remove/rename/mkdir/makedirs/getenv；path.join/dirname/basename/splitext/exists/isdir/isfile |
+| `time`、`random` | 宿主适配 | time/sleep/perf_counter；seed/random/randint/choice/shuffle/uniform |
+| `json` | 宿主适配 | dumps/loads/dump/load |
+| `re` | 宿主适配 | search/match/fullmatch/findall/sub/split/compile 与常用 flags |
+| `collections` | 宿主适配 | Counter/deque/OrderedDict/defaultdict/namedtuple |
+| `string` | 宿主常量 | ascii_letters/digits/punctuation/whitespace 等 |
+| `itertools` | **pymini 自己写** | chain/count/cycle/repeat/islice/takewhile/dropwhile/product |
+| `functools` | **pymini 自己写** | reduce/partial/lru_cache |
+
+导入规则：`sys.path`（脚本目录 + `pymini/stdlib`）→ 找 `name.py` 或 `name/__init__.py`；
+内置模块优先；模块执行前先登记进 `sys.modules`（支持循环导入）。
+
+## 7. 与 CPython 的差异清单
+
+会被测试覆盖、且**故意不做到**的行为：
+
+1. `async`/`await`、事件循环、`match/case`、`__slots__` 实际生效、元类定制。
+2. `b"bytes"` 字面量、`bytearray`、`memoryview`。
+3. 生成器 `send()`/`throw()`/`close()`；`yield from` 的值固定为 `None`。
+4. f-string 的格式说明符不能再嵌套 `{}`。
+5. `raise ... from ...`、异常 `__context__`/`__cause__`、`except*`。
+6. `with` 体内 `return` 不触发 `__exit__`。
+7. 回溯缺少 CPython 新版的 `^^^^` 标记。
+8. 类体里定义的临时变量对方法可见。
+9. 链式比较的所有比较数都会被求值（不短路）。
+10. 标准库只覆盖常用子集；部分模块是宿主能力适配而不是自研。
+11. 不做 `.pyc`、字节码兼容、C 扩展、真实多线程与 GIL 语义。
+
+## 8. 测试
+
+```bash
+./pm test
+python3 -m unittest discover -s tests
+```
+
+- `tests/test_node1.py` … `test_node8.py`：按功能节点组织的差分测试（同时跑 pymini 与 CPython）。
+- `tests/test_conformance.py`：把上述片段汇总再跑一遍，并补充 40+ 段边界写法。
+- `tests/test_examples.py`：`examples/` 下 20+ 个脚本逐个和 `python3` 比 stdout/stderr/退出码。

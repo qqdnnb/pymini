@@ -1,0 +1,630 @@
+"""栈式执行引擎。
+
+一个 Frame = 一份 Code + 一个值栈 + 局部变量表 + 指令指针 + 外层 Frame（闭包链）。
+函数调用靠自己的 Frame 栈，不借宿主递归。
+内建函数需要回调用户函数（sorted(key=)、map、super 等）时走 invoke()。
+"""
+
+from __future__ import annotations
+
+from . import values
+from .errors import PyError, PyRuntimeError, line_of
+from .values import (
+    MISSING, PyBoundSelf, PyClass, PyFunction, PyGenerator, PyInstance, PyMethod,
+)
+
+DEFAULT_MAX_DEPTH = 800
+_PUSHED = object()
+
+
+class Frame:
+    __slots__ = ("code", "globals", "locals", "stack", "pc", "name", "enclosing", "func",
+                 "line", "blocks", "current_exc")
+
+    def __init__(self, code, globals_, locals_, enclosing=None, func=None):
+        self.code = code
+        self.globals = globals_
+        self.locals = locals_
+        self.stack = []
+        self.pc = 0
+        self.name = code.name
+        self.enclosing = enclosing
+        self.func = func
+        self.line = 0
+        self.blocks = []       # [{"kind": "try"/"finally", "handler": pc, "level": int}]
+        self.current_exc = None
+
+
+class VM:
+    def __init__(self, builtins=None, max_depth=DEFAULT_MAX_DEPTH):
+        self.max_depth = max_depth
+        self.globals = {"__name__": "__main__"}
+        self.call_stack = []
+        import sys as _sys
+        self.argv = []
+        self.stdout = _sys.stdout
+        self.stderr = _sys.stderr
+        from .importlib_ import create as _create_imports
+
+        self.imports = _create_imports(self)
+        self.imports.install_default_path()
+        if builtins is None:
+            from .builtins_ import make_builtins
+
+            builtins = make_builtins(self)
+        self.builtins = builtins
+        self.globals["__builtins__"] = builtins
+
+    # ------------------------------------------------------------ 调用
+    def current_frame(self):
+        return self.call_stack[-1] if self.call_stack else None
+
+    def call_host(self, func, args, kwargs):
+        name = getattr(func, "__pymini_name__", None) or getattr(func, "__name__", "函数")
+        if not callable(func):
+            raise PyRuntimeError(f"'{values.typename(func)}' object is not callable",
+                                 kind="TypeError")
+        try:
+            return func(*args, **kwargs)
+        except PyError:
+            raise
+        except StopIteration:
+            raise PyRuntimeError("", kind="StopIteration") from None
+        except TypeError as exc:
+            raise PyRuntimeError(f"{name}(): {exc}", kind="TypeError") from None
+        except Exception as exc:
+            raise PyRuntimeError(f"{type(exc).__name__}: {exc}",
+                                 kind=type(exc).__name__) from None
+
+    def invoke(self, func, args=(), kwargs=None):
+        """内建函数/属性访问回调用户函数。"""
+        kwargs = kwargs or {}
+        if isinstance(func, PyMethod):
+            args = [func.self_obj] + list(args)
+            func = func.func
+        elif isinstance(func, PyBoundSelf):
+            args = [func.cls] + list(args)
+            func = func.func
+        if isinstance(func, PyFunction):
+            local = func.bind(list(args), kwargs)
+            frame = Frame(func.code, self.globals, local, func.closure, func)
+            if len(self.call_stack) >= self.max_depth:
+                raise PyRuntimeError("maximum recursion depth exceeded", kind="RecursionError")
+            return self._execute([frame])
+        return self.call_host(func, args, kwargs)
+
+    def instantiate(self, cls, args, kwargs):
+        return values.instantiate(self, cls, args, kwargs)
+
+    # ------------------------------------------------------------ 入口
+    def run_module(self, code, module_dict, source=""):
+        """执行一个模块的代码（import 用），它的 __dict__ 就是模块命名空间。"""
+        frame = Frame(code, module_dict, module_dict)
+        return self._execute([frame], source)
+
+    def run(self, code, source=""):
+        return self._execute([Frame(code, self.globals, self.globals)], source)
+
+    def _normalize_exception(self, value):
+        """raise 的值可以是异常类、异常实例，或者（少见）裸的错。"""
+        if isinstance(value, PyClass):
+            if not values.is_exception_class(value):
+                raise PyRuntimeError(
+                    f"exceptions must derive from BaseException, not '{value.name}'",
+                    kind="TypeError")
+            return values.instantiate(self, value, [], {})
+        if values.is_exception_instance(value):
+            return value
+        if isinstance(value, PyError):
+            return values.error_to_instance(value)
+        raise PyRuntimeError("exceptions must derive from BaseException", kind="TypeError")
+
+    def _dispatch_call(self, func, args, kwargs, frame, frames):
+        """真正执行一次调用；压入新帧时返回 _PUSHED。"""
+        if isinstance(func, PyMethod):
+            args = [func.self_obj] + list(args)
+            func = func.func
+        elif isinstance(func, PyBoundSelf):
+            args = [func.cls] + list(args)
+            func = func.func
+
+        if isinstance(func, PyFunction):
+            if len(self.call_stack) >= self.max_depth:
+                raise PyRuntimeError("maximum recursion depth exceeded", kind="RecursionError")
+            local = func.bind(list(args), kwargs)
+            new_frame = Frame(func.code, frame.globals, local, func.closure, func)
+            if func.code.is_generator:
+                return PyGenerator(self, new_frame, func.name)
+            frames.append(new_frame)
+            self.call_stack.append(new_frame)
+            return _PUSHED
+        if isinstance(func, PyClass):
+            return values.instantiate(self, func, list(args), kwargs)
+        if isinstance(func, PyInstance):
+            dunder = values.call_dunder(self, func, "__call__", list(args), kwargs)
+            if dunder is MISSING:
+                raise PyRuntimeError(f"'{func.cls.name}' object is not callable",
+                                     kind="TypeError")
+            return dunder
+        return self.call_host(func, list(args), kwargs)
+
+    # ------------------------------------------------------------ 主循环
+    def _execute(self, frames, source=""):
+        """跑帧直到结束；异常先按块栈展开，没人接就往上报。"""
+        base = len(self.call_stack)
+        self.call_stack.extend(frames)
+        try:
+            while True:
+                try:
+                    return self._run_loop(frames, source)
+                except PyError as exc:
+                    instance = self._handle_exception(frames, exc, source)
+                    if instance is not None:
+                        from .errors import PyRaised
+                        raise PyRaised(instance)
+                    # 已经被某个 except/finally 接住，继续从处理点执行
+        finally:
+            del self.call_stack[base:]
+
+    def _handle_exception(self, frames, exc, source=""):
+        """把异常装进当前帧的块栈；处理了就返回 None，没人接就返回异常实例。"""
+        from .errors import PyRaised
+
+        if isinstance(exc, PyRaised):
+            instance = exc.instance
+        else:
+            instance = values.error_to_instance(exc)
+
+        while frames:
+            frame = frames[-1]
+            if frame.blocks:
+                block = frame.blocks.pop()
+                del frame.stack[block["level"]:]
+                frame.current_exc = instance
+                frame.pc = block["handler"]
+                return None
+            tb = instance.dict.setdefault("__tb__", [])
+            tb.append((frame.code.filename, frame.line or 1, frame.name,
+                       line_of(source, frame.line) if source else None))
+            frames.pop()
+            self.call_stack.pop()
+        return instance
+
+    def _run_loop(self, frames, source=""):
+        line = 0
+        try:
+            while frames:
+                frame = frames[-1]
+                ins = frame.code.instrs[frame.pc]
+                line = ins.line
+                frame.line = line
+                op = ins.op
+                arg = ins.arg
+                stack = frame.stack
+
+                if op == "IMPORT_NAME":
+                    name, want_root = arg
+                    module = self.imports.import_module(name)
+                    if want_root and "." in name:
+                        module = self.imports.import_module(name.split(".")[0])
+                    stack.append(module)
+                    frame.pc += 1
+                elif op == "IMPORT_FROM":
+                    module = stack.pop()
+                    stack.append(self.imports.import_from(module, arg))
+                    frame.pc += 1
+                elif op == "IMPORT_STAR":
+                    module = stack.pop()
+                    for key, value in module.dict.items():
+                        if not key.startswith("_"):
+                            frame.locals[key] = value
+                    frame.pc += 1
+                elif op == "LOAD_CONST":
+                    stack.append(frame.code.consts[arg])
+                    frame.pc += 1
+                elif op == "LOAD_NAME":
+                    if arg in frame.locals:
+                        stack.append(frame.locals[arg])
+                    else:
+                        env = frame.enclosing
+                        found = MISSING
+                        while env is not None:
+                            if arg in env.locals:
+                                found = env.locals[arg]
+                                break
+                            env = env.enclosing
+                        if found is not MISSING:
+                            stack.append(found)
+                        elif arg in frame.globals:
+                            stack.append(frame.globals[arg])
+                        elif arg in self.builtins:
+                            stack.append(self.builtins[arg])
+                        else:
+                            raise PyRuntimeError(f"name '{arg}' is not defined",
+                                                 kind="NameError")
+                    frame.pc += 1
+                elif op == "LOAD_GLOBAL":
+                    if arg in frame.globals:
+                        stack.append(frame.globals[arg])
+                    elif arg in self.builtins:
+                        stack.append(self.builtins[arg])
+                    else:
+                        raise PyRuntimeError(f"name '{arg}' is not defined", kind="NameError")
+                    frame.pc += 1
+                elif op == "STORE_NAME":
+                    frame.locals[arg] = stack.pop()
+                    frame.pc += 1
+                elif op == "STORE_GLOBAL":
+                    frame.globals[arg] = stack.pop()
+                    frame.pc += 1
+                elif op == "LOAD_NONLOCAL":
+                    env = frame.enclosing
+                    found = MISSING
+                    while env is not None:
+                        if arg in env.locals:
+                            found = env.locals[arg]
+                            break
+                        env = env.enclosing
+                    if found is MISSING:
+                        raise PyRuntimeError(f"cannot access free variable '{arg}'",
+                                             kind="NameError")
+                    stack.append(found)
+                    frame.pc += 1
+                elif op == "STORE_NONLOCAL":
+                    value = stack.pop()
+                    env = frame.enclosing
+                    while env is not None:
+                        if arg in env.locals:
+                            env.locals[arg] = value
+                            break
+                        env = env.enclosing
+                    else:
+                        raise PyRuntimeError(f"no binding for nonlocal '{arg}' found",
+                                             kind="NameError")
+                    frame.pc += 1
+                elif op == "DUP_TOP":
+                    stack.append(stack[-1])
+                    frame.pc += 1
+                elif op == "DELETE_GLOBAL":
+                    if arg in frame.globals:
+                        del frame.globals[arg]
+                    else:
+                        raise PyRuntimeError(f"name '{arg}' is not defined", kind="NameError")
+                    frame.pc += 1
+                elif op == "DELETE_NONLOCAL":
+                    env = frame.enclosing
+                    while env is not None:
+                        if arg in env.locals:
+                            del env.locals[arg]
+                            break
+                        env = env.enclosing
+                    else:
+                        raise PyRuntimeError(f"no binding for nonlocal '{arg}' found",
+                                             kind="NameError")
+                    frame.pc += 1
+                elif op == "DELETE_NAME":
+                    if frame.locals is not frame.globals and arg in frame.locals:
+                        del frame.locals[arg]
+                    elif arg in frame.globals:
+                        del frame.globals[arg]
+                    else:
+                        raise PyRuntimeError(f"name '{arg}' is not defined", kind="NameError")
+                    frame.pc += 1
+                elif op == "LOAD_ATTR":
+                    obj = stack.pop()
+                    stack.append(values.get_attr(self, obj, arg))
+                    frame.pc += 1
+                elif op == "STORE_ATTR":
+                    obj = stack.pop()
+                    value = stack.pop()
+                    values.set_attr(self, obj, arg, value)
+                    frame.pc += 1
+                elif op == "DELETE_ATTR":
+                    obj = stack.pop()
+                    values.del_attr(self, obj, arg)
+                    frame.pc += 1
+                elif op == "BINOP":
+                    right = stack.pop()
+                    left = stack.pop()
+                    stack.append(values.binop(self, left, arg, right))
+                    frame.pc += 1
+                elif op == "UNARY":
+                    stack.append(values.unary(self, arg, stack.pop()))
+                    frame.pc += 1
+                elif op == "CHAIN_COMPARE":
+                    ops = arg
+                    n = len(ops)
+                    comparators = stack[-n:] if n else []
+                    if n:
+                        del stack[-n:]
+                    left = stack.pop()
+                    result = True
+                    previous = left
+                    for opname, right in zip(ops, comparators):
+                        if not values.compare(self, previous, opname, right):
+                            result = False
+                            break
+                        previous = right
+                    stack.append(result)
+                    frame.pc += 1
+                elif op == "BUILD_LIST":
+                    items = stack[-arg:] if arg else []
+                    if arg:
+                        del stack[-arg:]
+                    stack.append(list(items))
+                    frame.pc += 1
+                elif op == "BUILD_TUPLE":
+                    items = stack[-arg:] if arg else []
+                    if arg:
+                        del stack[-arg:]
+                    stack.append(tuple(items))
+                    frame.pc += 1
+                elif op == "BUILD_SET":
+                    items = stack[-arg:] if arg else []
+                    if arg:
+                        del stack[-arg:]
+                    result = set()
+                    for item in items:
+                        result.add(item)
+                    stack.append(result)
+                    frame.pc += 1
+                elif op == "BUILD_MAP":
+                    pairs = stack[-2 * arg:] if arg else []
+                    if arg:
+                        del stack[-2 * arg:]
+                    result = {}
+                    for i in range(0, len(pairs), 2):
+                        result[pairs[i]] = pairs[i + 1]
+                    stack.append(result)
+                    frame.pc += 1
+                elif op == "LIST_APPEND":
+                    value = stack.pop()
+                    stack[-1].append(value)
+                    frame.pc += 1
+                elif op == "LIST_TO_TUPLE":
+                    stack[-1] = tuple(stack[-1])
+                    frame.pc += 1
+                elif op == "LIST_EXTEND":
+                    items = stack.pop()
+                    stack[-1].extend(items)
+                    frame.pc += 1
+                elif op == "MAP_SET":
+                    value = stack.pop()
+                    key = stack.pop()
+                    stack[-1][key] = value
+                    frame.pc += 1
+                elif op == "MAP_MERGE":
+                    other = stack.pop()
+                    stack[-1].update(other)
+                    frame.pc += 1
+                elif op == "BUILD_SLICE":
+                    parts = stack[-arg:] if arg else []
+                    if arg:
+                        del stack[-arg:]
+                    while len(parts) < 3:
+                        parts.append(None)
+                    stack.append(slice(parts[0], parts[1], parts[2]))
+                    frame.pc += 1
+                elif op == "SUBSCR":
+                    key = stack.pop()
+                    container = stack.pop()
+                    stack.append(values.subscript(self, container, key))
+                    frame.pc += 1
+                elif op == "STORE_SUBSCR":
+                    key = stack.pop()
+                    container = stack.pop()
+                    value = stack.pop()
+                    values.store_subscript(self, container, key, value)
+                    frame.pc += 1
+                elif op == "DELETE_SUBSCR":
+                    key = stack.pop()
+                    container = stack.pop()
+                    values.delete_subscript(self, container, key)
+                    frame.pc += 1
+                elif op == "UNPACK_SEQUENCE":
+                    result = values.unpack(stack.pop(), arg)
+                    stack.extend(reversed(result))
+                    frame.pc += 1
+                elif op == "CALL" or op == "CALL_EX":
+                    if op == "CALL":
+                        npos, kw_index = arg
+                        names = frame.code.consts[kw_index] if kw_index is not None else ()
+                        nkw = len(names)
+                        kwvalues = stack[-nkw:] if nkw else []
+                        if nkw:
+                            del stack[-nkw:]
+                        kwargs = dict(zip(names, kwvalues))
+                        args = stack[-npos:] if npos else []
+                        if npos:
+                            del stack[-npos:]
+                        func = stack.pop()
+                    else:
+                        kwargs = dict(stack.pop())
+                        args = list(stack.pop())
+                        func = stack.pop()
+                    frame.pc += 1
+                    result = self._dispatch_call(func, args, kwargs, frame, frames)
+                    if result is _PUSHED:
+                        continue
+                    stack.append(result)
+                elif op == "MAKE_FUNCTION":
+                    subcode, param_names, vararg, kwarg, n_defaults = frame.code.consts[arg]
+                    defaults = tuple(stack[-n_defaults:]) if n_defaults else ()
+                    if n_defaults:
+                        del stack[-n_defaults:]
+                    stack.append(PyFunction(subcode, subcode.name, param_names, defaults,
+                                            vararg, kwarg, closure=frame))
+                    frame.pc += 1
+                elif op == "MAKE_CLASS":
+                    name, n_bases, body_code = frame.code.consts[arg]
+                    bases = stack[-n_bases:] if n_bases else []
+                    if n_bases:
+                        del stack[-n_bases:]
+                    for base_cls in bases:
+                        if not isinstance(base_cls, PyClass):
+                            raise PyRuntimeError(
+                                f"class bases must be classes, got "
+                                f"'{values.typename(base_cls)}'", kind="TypeError")
+                    body_frame = Frame(body_code, frame.globals, {}, enclosing=frame)
+                    attrs = self._execute([body_frame], source)
+                    cls = PyClass(name, bases, attrs)
+                    cls.module = frame.globals.get("__name__")
+                    for value in cls.attrs.values():
+                        _set_owner(value, cls)
+                    stack.append(cls)
+                    frame.pc += 1
+                elif op == "SETUP_TRY":
+                    frame.blocks.append({"kind": "try", "handler": arg, "level": len(stack)})
+                    frame.pc += 1
+                elif op == "SETUP_FINALLY":
+                    frame.blocks.append({"kind": "finally", "handler": arg, "level": len(stack)})
+                    frame.pc += 1
+                elif op == "POP_BLOCK":
+                    if frame.blocks:
+                        frame.blocks.pop()
+                    frame.pc += 1
+                elif op == "PUSH_EXC":
+                    stack.append(frame.current_exc)
+                    frame.pc += 1
+                elif op == "EXC_MATCH":
+                    cls = stack.pop()
+                    instance = stack.pop()
+                    stack.append(values.exc_matches(instance, cls))
+                    frame.pc += 1
+                elif op == "RERAISE":
+                    instance = frame.current_exc
+                    if instance is None:
+                        raise PyRuntimeError("No active exception to reraise",
+                                             kind="RuntimeError")
+                    from .errors import PyRaised
+                    raise PyRaised(instance)
+                elif op == "RAISE":
+                    if arg is None:
+                        instance = frame.current_exc
+                        if instance is None:
+                            raise PyRuntimeError("No active exception to reraise",
+                                                 kind="RuntimeError")
+                    else:
+                        instance = stack.pop()
+                        instance = self._normalize_exception(instance)
+                    from .errors import PyRaised
+                    raise PyRaised(instance)
+                elif op == "CALL_EXIT":
+                    instance = stack.pop()
+                    exit_method = stack.pop()
+                    result = self.invoke(exit_method, [instance.cls, instance, None])
+                    if not values.truthy(self, result):
+                        from .errors import PyRaised
+                        raise PyRaised(instance)
+                    frame.pc += 1
+                elif op == "YIELD_VALUE":
+                    value = stack.pop()
+                    frame.pc += 1
+                    return (values.YIELDED, value)
+                elif op == "UNPACK_EX":
+                    n_before, n_after = arg
+                    seq = list(values.get_iter(self, stack.pop()))
+                    if len(seq) < n_before + n_after:
+                        raise PyRuntimeError(
+                            "not enough values to unpack", kind="ValueError")
+                    before = seq[:n_before]
+                    after = seq[len(seq) - n_after:] if n_after else []
+                    middle = seq[n_before: len(seq) - n_after if n_after else len(seq)]
+                    result = before + [middle] + after
+                    stack.extend(reversed(result))
+                    frame.pc += 1
+                elif op == "SET_ADD":
+                    value = stack.pop()
+                    stack[-1].add(value)
+                    frame.pc += 1
+                elif op == "SET_UPDATE":
+                    items = stack.pop()
+                    stack[-1].update(items)
+                    frame.pc += 1
+                elif op == "FORMAT_VALUE":
+                    conversion, spec_index = arg
+                    spec = frame.code.consts[spec_index] if spec_index is not None else None
+                    stack.append(values.format_value(self, stack.pop(), conversion, spec))
+                    frame.pc += 1
+                elif op == "POP_TOP":
+                    stack.pop()
+                    frame.pc += 1
+                elif op == "ROT_TWO":
+                    stack[-1], stack[-2] = stack[-2], stack[-1]
+                    frame.pc += 1
+                elif op == "JUMP":
+                    frame.pc = arg
+                elif op == "POP_JUMP_IF_FALSE":
+                    value = stack.pop()
+                    frame.pc = arg if not values.truthy(self, value) else frame.pc + 1
+                elif op == "POP_JUMP_IF_TRUE":
+                    value = stack.pop()
+                    frame.pc = arg if values.truthy(self, value) else frame.pc + 1
+                elif op == "JUMP_IF_FALSE_OR_POP":
+                    if not values.truthy(self, stack[-1]):
+                        frame.pc = arg
+                    else:
+                        stack.pop()
+                        frame.pc += 1
+                elif op == "JUMP_IF_TRUE_OR_POP":
+                    if values.truthy(self, stack[-1]):
+                        frame.pc = arg
+                    else:
+                        stack.pop()
+                        frame.pc += 1
+                elif op == "GET_ITER":
+                    stack.append(values.get_iter(self, stack.pop()))
+                    frame.pc += 1
+                elif op == "FOR_ITER":
+                    iterator = stack[-1]
+                    try:
+                        item = next(iterator)
+                    except StopIteration:
+                        stack.pop()
+                        frame.pc = arg
+                    else:
+                        stack.append(item)
+                        frame.pc += 1
+                elif op == "RETURN":
+                    result = stack.pop()
+                    frames.pop()
+                    self.call_stack.pop()
+                    if frames:
+                        frames[-1].stack.append(result)
+                        continue
+                    return result
+                elif op == "RETURN_CONST":
+                    result = frame.code.consts[arg]
+                    frames.pop()
+                    self.call_stack.pop()
+                    if frames:
+                        frames[-1].stack.append(result)
+                        continue
+                    return result
+                elif op == "RETURN_LOCALS":
+                    result = frame.locals
+                    frames.pop()
+                    self.call_stack.pop()
+                    if frames:
+                        frames[-1].stack.append(result)
+                        continue
+                    return result
+                else:
+                    raise PyRuntimeError(f"未知指令 {op}", kind="SystemError")
+        except PyError as err:
+            if err.line is None:
+                err.line = line
+                err.filename = frames[-1].code.filename if frames else "<string>"
+                err.text = line_of(source, line)
+            raise
+
+
+def _set_owner(value, cls):
+    if isinstance(value, PyFunction):
+        value.owner_class = cls
+    elif isinstance(value, (values.StaticMethod, values.ClassMethod)):
+        _set_owner(value.func, cls)
+    elif isinstance(value, values.Property):
+        for fn in (value.fget, value.fset, value.fdel):
+            if fn is not None:
+                _set_owner(fn, cls)

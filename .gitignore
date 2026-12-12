@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+examples/_files_json_demo.json
+examples/_node7_demo.txt
