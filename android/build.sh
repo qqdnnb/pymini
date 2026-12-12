@@ -53,9 +53,14 @@ echo "[4/6] d8"
 java -cp "$R8" com.android.tools.r8.D8 --release --min-api 23 --lib "$AJAR" \
   --output "$BUILD/dex" $(find "$BUILD/classes" -name '*.class')
 
-echo "[5/6] aapt2 link（含 assets）"
+echo "[5/6] aapt2 编译资源并 link（含 assets）"
+RES_ARG=()
+if [ -d "$HERE/res" ]; then
+  "$BT/aapt2" compile --dir "$HERE/res" -o "$BUILD/res.zip"
+  RES_ARG=("$BUILD/res.zip")
+fi
 "$BT/aapt2" link -o "$BUILD/base.apk" -I "$AJAR" --manifest "$HERE/AndroidManifest.xml" \
-  -A "$ASSETS" --min-sdk-version 23 --target-sdk-version 33 \
+  -A "$ASSETS" "${RES_ARG[@]}" --min-sdk-version 23 --target-sdk-version 33 \
   --version-code 1 --version-name "0.1.0"
 
 cd "$BUILD"
