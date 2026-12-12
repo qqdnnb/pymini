@@ -4,3 +4,6 @@ __pycache__/
 .DS_Store
 examples/_files_json_demo.json
 examples/_node7_demo.txt
+build/
+dist/
+*.egg-info/

@@ -21,6 +21,13 @@
 
 手机上（Ubuntu / proot）也可以直接用，不依赖第三方库。
 
+也可以当成普通 Python 包安装（装完会多一个 `pymini` 命令）：
+
+```bash
+pip install .
+pymini -c "print(1 + 2)"
+```
+
 ## 现在能跑什么
 
 - 值：int / float / 复数 / 字符串 / bytes 不支持（会明确报错）/ True/False/None

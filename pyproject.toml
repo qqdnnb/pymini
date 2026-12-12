@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pymini"
+version = "0.3.0"
+description = "用 Python 从零写的 Python 解释器：自研词法/语法/字节码/虚拟机，带 REPL、语法高亮、补全与 LSP"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "pymini contributors" }]
+keywords = ["python", "interpreter", "bytecode", "repl", "lsp", "education"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Software Development :: Interpreters",
+    "Environment :: Console",
+]
+
+[project.urls]
+Homepage = "https://github.com/qqdnnb/pymini"
+Repository = "https://github.com/qqdnnb/pymini"
+
+[project.scripts]
+pymini = "pymini.cli:main"
+
+[tool.setuptools]
+packages = ["pymini"]
+
+[tool.setuptools.package-data]
+pymini = ["stdlib/*.py"]
