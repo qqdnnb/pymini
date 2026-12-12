@@ -35,14 +35,14 @@
 </svg>
 
 <header id="toolbar">
-  <button id="btn-menu" class="icon-btn" title="资源管理器"><svg class="icon"><use href="#i-menu"/></svg></button>
-  <div class="brand">pymini <small id="runtime-badge">加载中…</small></div>
+  <button id="btn-menu" class="icon-btn" title="资源管理器" aria-label="打开资源管理器"><svg class="icon"><use href="#i-menu"/></svg></button>
+  <div class="brand" role="heading" aria-level="1">pymini <small id="runtime-badge">加载中…</small></div>
   <div class="toolbar-actions">
-    <button id="btn-new" class="icon-btn" title="新建文件"><svg class="icon"><use href="#i-plus"/></svg></button>
-    <button id="btn-save" class="icon-btn" title="保存"><svg class="icon"><use href="#i-save"/></svg></button>
-    <button id="btn-run" class="run-btn" title="运行 (Ctrl+Enter)"><svg class="icon"><use href="#i-play"/></svg><span>运行</span></button>
+    <button id="btn-new" class="icon-btn" aria-label="新建文件" title="新建文件"><svg class="icon"><use href="#i-plus"/></svg></button>
+    <button id="btn-save" class="icon-btn" aria-label="保存" title="保存"><svg class="icon"><use href="#i-save"/></svg></button>
+    <button id="btn-run" class="run-btn" aria-label="运行" title="运行 (Ctrl+Enter)"><svg class="icon"><use href="#i-play"/></svg><span>运行</span></button>
     <button id="btn-stop" class="icon-btn danger" disabled title="停止"><svg class="icon"><use href="#i-stop"/></svg></button>
-    <button id="btn-more" class="icon-btn" title="更多"><svg class="icon"><use href="#i-more"/></svg></button>
+    <button id="btn-more" class="icon-btn" aria-label="更多操作" title="更多"><svg class="icon"><use href="#i-more"/></svg></button>
   </div>
   <div id="run-progress" class="run-progress"></div>
 </header>
@@ -58,7 +58,7 @@
       </span>
     </div>
     <div class="project-row"><svg class="icon chevron"><use href="#i-chevron"/></svg> PYTHON 项目</div>
-    <div id="file-tree" class="file-tree"></div>
+    <div id="file-tree" class="file-tree" role="tree" aria-label="文件树"></div>
     <div class="panel-foot">
       <button id="btn-import" class="foot-btn"><svg class="icon"><use href="#i-upload"/></svg> 导入</button>
       <button id="btn-export" class="foot-btn"><svg class="icon"><use href="#i-download"/></svg> 导出</button>
@@ -68,7 +68,7 @@
   <div id="scrim" class="scrim" hidden></div>
 
   <main id="editor-area">
-    <div id="tab-bar" class="tab-bar"></div>
+    <div id="tab-bar" class="tab-bar" role="tablist" aria-label="打开的文件"></div>
     <div id="editor-host">
       <textarea id="code"></textarea>
       <div id="fx-layer" class="fx-layer"></div>
@@ -86,11 +86,12 @@
       <button class="out-tab" data-tab="libs">库</button>
       <button class="out-tab" data-tab="repl">REPL</button>
       <span class="out-spacer"></span>
-      <button id="btn-copy-out" class="mini-btn" title="复制输出"><svg class="icon"><use href="#i-copy"/></svg></button>
-      <button id="btn-clear" class="mini-btn" title="清空"><svg class="icon"><use href="#i-close"/></svg></button>
+      <button id="btn-copy-out" class="mini-btn" title="复制输出" aria-label="复制输出"><svg class="icon"><use href="#i-copy"/></svg></button>
+      <button id="btn-collapse" class="mini-btn" title="收起/展开输出" aria-label="收起输出面板" aria-expanded="true"><svg class="icon"><use href="#i-chevron"/></svg></button>
+      <button id="btn-clear" class="mini-btn" title="清空" aria-label="清空输出"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
     <div id="panel-console" class="out-panel active">
-      <pre id="console-out" class="console-out"></pre>
+      <pre id="console-out" class="console-out" role="log" aria-live="polite"></pre>
       <pre id="console-err" class="console-err"></pre>
     </div>
     <div id="panel-problems" class="out-panel">
@@ -120,7 +121,7 @@
   <span id="status-right" class="chip right">就绪</span>
 </footer>
 
-<div id="boot" class="boot">
+<div id="boot" class="boot" role="status" aria-live="polite">
   <div class="boot-card">
     <div class="boot-logo">pymini</div>
     <div class="boot-text" id="boot-text">正在加载 Python 运行时（完全离线）…</div>
@@ -131,7 +132,7 @@
 </div>
 
 <div id="dialog-mask" class="dialog-mask" hidden>
-  <div class="dialog" id="dialog-box">
+  <div class="dialog" id="dialog-box" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
     <div class="dialog-title" id="dialog-title">标题</div>
     <div class="dialog-body" id="dialog-body"></div>
     <div class="dialog-actions">
@@ -141,7 +142,7 @@
   </div>
 </div>
 
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="codemirror/codemirror.js"></script>
 <script src="codemirror/cm_matchbrackets.js"></script>

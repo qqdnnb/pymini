@@ -576,3 +576,55 @@ body { display: flex; flex-direction: column; }
 .lib-row .lib-desc { color: var(--muted); font-size: 11px; }
 .lib-row button { flex: 0 0 auto; }
 .lib-row.loaded .lib-name { color: var(--ok); }
+
+
+/* ---------------------------------------------------------------- 输出折叠 */
+#layout.out-collapsed { grid-template-rows: minmax(0, 1fr) auto; }
+#layout.out-collapsed #output-area .out-panel { display: none; }
+#layout.out-collapsed #output-area { max-height: 52px; }
+#output-area.collapsed .out-panel { display: none; }
+
+@media (min-width: 900px) {
+  #layout.out-collapsed { grid-template-columns: 230px minmax(0, 1fr) auto; }
+  #layout.out-collapsed #output-area { width: 220px; }
+  #layout.out-collapsed #output-area .out-panel { display: none; }
+}
+
+/* ---------------------------------------------------------------- 焦点与无障碍 */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+button:focus-visible, [role="treeitem"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- 横屏紧凑 */
+@media (orientation: landscape) and (max-height: 560px) {
+  #toolbar { padding: 6px 10px; }
+  .brand { font-size: 15px; }
+  .run-btn { padding: 7px 12px; }
+  .out-tabs { padding: 3px 6px; }
+  #statusbar { padding: 4px 10px; }
+  #layout:not(.out-collapsed) { grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr); }
+}
+
+/* ---------------------------------------------------------------- 设备文件浏览 */
+.dev-path {
+  font-family: var(--mono); font-size: 11px; color: var(--muted);
+  padding: 4px 2px 8px; word-break: break-all;
+}
+.dev-list { max-height: 46vh; overflow: auto; margin: 0 -4px; }
+.dev-row {
+  display: flex; align-items: center; gap: 8px; padding: 9px 8px;
+  border-radius: 9px; font-size: 13px; cursor: pointer;
+  transition: background 140ms;
+}
+.dev-row:active { background: var(--panel-2); }
+.dev-row .dev-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev-row .dev-meta { color: var(--muted); font-size: 11px; }
+.dev-row.dir .dev-name { color: var(--accent); }
+.dev-actions { display: flex; gap: 8px; margin-top: 10px; }
+.dev-empty { color: var(--muted); font-size: 12px; padding: 10px 4px; }

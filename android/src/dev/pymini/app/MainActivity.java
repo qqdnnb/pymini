@@ -5,7 +5,9 @@ import android.content.Intent;
 import android.content.res.AssetManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Log;
@@ -21,9 +23,12 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import org.json.JSONException;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.util.LinkedList;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -51,6 +56,8 @@ public class MainActivity extends Activity {
     private String pendingSaveId;
     private String pendingSaveContent;
     private boolean pendingSaveBinary;
+    private final LinkedList<String> consoleLog = new LinkedList<>();
+    private static final int CONSOLE_LIMIT = 200;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -73,7 +80,14 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onConsoleMessage(ConsoleMessage message) {
-                Log.i(TAG, message.message() + " @" + message.lineNumber());
+                String line = message.message() + " @" + message.lineNumber();
+                Log.i(TAG, line);
+                synchronized (consoleLog) {
+                    consoleLog.add(line);
+                    while (consoleLog.size() > CONSOLE_LIMIT) {
+                        consoleLog.removeFirst();
+                    }
+                }
                 return true;
             }
         });
@@ -152,6 +166,140 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean hasStorageAccess() {
+            if (Build.VERSION.SDK_INT >= 30) {
+                return isExternalStorageManager();
+            }
+            return checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+
+        @JavascriptInterface
+        public void requestStorageAccess() {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        Intent intent = new Intent(
+                                "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
+                        intent.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(intent);
+                    } else {
+                        requestPermissions(new String[]{
+                                android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                                android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, 7);
+                    }
+                } catch (Exception err) {
+                    toast("无法打开授权页：" + err.getMessage());
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String listExternal(String path) {
+            File root = new File(path == null || path.isEmpty()
+                    ? Environment.getExternalStorageDirectory().getAbsolutePath() : path);
+            JSONArray items = new JSONArray();
+            File[] children = root.listFiles();
+            if (children == null) {
+                return items.toString();
+            }
+            java.util.Arrays.sort(children, (a, b) -> {
+                if (a.isDirectory() != b.isDirectory()) {
+                    return a.isDirectory() ? -1 : 1;
+                }
+                return a.getName().compareToIgnoreCase(b.getName());
+            });
+            for (File child : children) {
+                if (child.getName().startsWith(".")) {
+                    continue;
+                }
+                try {
+                    JSONObject item = new JSONObject();
+                    item.put("name", child.getName());
+                    item.put("path", child.getAbsolutePath());
+                    item.put("dir", child.isDirectory());
+                    item.put("size", child.length());
+                    items.put(item);
+                } catch (JSONException ignored) {
+                    // 跳过异常项
+                }
+            }
+            return items.toString();
+        }
+
+        @JavascriptInterface
+        public String readExternal(String path) {
+            try {
+                File file = new File(path);
+                if (!file.isFile() || file.length() > 4 * 1024 * 1024) {
+                    return null;
+                }
+                byte[] data = new byte[(int) file.length()];
+                try (java.io.FileInputStream stream = new java.io.FileInputStream(file)) {
+                    int read = 0;
+                    while (read < data.length) {
+                        int count = stream.read(data, read, data.length - read);
+                        if (count < 0) {
+                            break;
+                        }
+                        read += count;
+                    }
+                }
+                return new String(data, StandardCharsets.UTF_8);
+            } catch (Exception err) {
+                return null;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean writeExternal(String path, String content) {
+            try {
+                File file = new File(path);
+                File parent = file.getParentFile();
+                if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                    return false;
+                }
+                try (java.io.FileOutputStream stream = new java.io.FileOutputStream(file)) {
+                    stream.write((content == null ? "" : content).getBytes(StandardCharsets.UTF_8));
+                }
+                return true;
+            } catch (Exception err) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String diagnostics() {
+            try {
+                JSONObject data = new JSONObject();
+                data.put("package", getPackageName());
+                String versionName = "unknown";
+                try {
+                    versionName = getPackageManager()
+                            .getPackageInfo(getPackageName(), 0).versionName;
+                } catch (Exception ignored) {
+                    // 拿不到就用 unknown
+                }
+                data.put("version", versionName);
+                data.put("android", Build.VERSION.RELEASE);
+                data.put("sdk", Build.VERSION.SDK_INT);
+                data.put("device", Build.MANUFACTURER + " " + Build.MODEL);
+                data.put("webview", WebSettings.getDefaultUserAgent(MainActivity.this));
+                data.put("storageAccess", hasStorageAccess());
+                JSONArray logs = new JSONArray();
+                synchronized (consoleLog) {
+                    for (String line : consoleLog) {
+                        logs.put(line);
+                    }
+                }
+                data.put("console", logs);
+                return data.toString();
+            } catch (Exception err) {
+                return "{\"error\":\"" + err.getMessage() + "\"}";
+            }
+        }
+
+        @JavascriptInterface
         public void toast(String message) {
             runOnUiThread(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
         }
@@ -210,6 +358,17 @@ public class MainActivity extends Activity {
             } else {
                 callJs("pyminiSaveResult", id, "false");
             }
+        }
+    }
+
+    private static boolean isExternalStorageManager() {
+        try {
+            Object result = Class.forName("android.os.Environment")
+                    .getMethod("isExternalStorageManager")
+                    .invoke(null);
+            return Boolean.TRUE.equals(result);
+        } catch (Exception err) {
+            return false;
         }
     }
 

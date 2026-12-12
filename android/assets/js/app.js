@@ -9,7 +9,8 @@ const app = {
   running: false,
   stopRequested: false,
   problems: [],
-  settings: { fontSize: 13.5, theme: "dracula", tabSize: 4, wrap: true },
+  settings: { fontSize: 13.5, theme: "dracula", tabSize: 4, wrap: true,
+              uiScale: 1, outCollapsed: false },
   saveTimer: 0,
   lintTimer: 0,
 };
@@ -70,6 +71,17 @@ function applySettings() {
   Editor.setFontSize(app.settings.fontSize);
   Editor.setTabSize(app.settings.tabSize);
   Editor.cm.setOption("lineWrapping", !!app.settings.wrap);
+  document.body.style.zoom = String(app.settings.uiScale || 1);
+  setTimeout(() => Editor.refresh(), 60);
+}
+
+function applyOutputCollapse() {
+  const collapsed = !!app.settings.outCollapsed;
+  $("#layout").classList.toggle("out-collapsed", collapsed);
+  $("#output-area").classList.toggle("collapsed", collapsed);
+  const button = $("#btn-collapse");
+  button.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  button.setAttribute("aria-label", collapsed ? "展开输出面板" : "收起输出面板");
 }
 
 /* ---------------------------------------------------------------- 对话框 */
@@ -593,6 +605,7 @@ async function runCurrent() {
       FX.haptic(24);
     }
   } catch (err) {
+    diag("运行异常：" + (err && err.stack ? err.stack : err));
     $("#console-err").textContent = String(err && err.stack ? err.stack : err);
     setStatusRight("运行异常");
   } finally {
@@ -915,6 +928,169 @@ function saveOutput() {
     .catch((err) => { if (String(err.message) !== "取消") toast("保存失败：" + err.message); });
 }
 
+/* ---------------------------------------------------------------- 设备文件 */
+const TEXT_EXTENSIONS = [".py", ".txt", ".md", ".json", ".cfg", ".ini", ".csv"];
+
+function formatSize(size) {
+  if (!size) return "";
+  if (size < 1024) return size + " B";
+  if (size < 1024 * 1024) return (size / 1024).toFixed(1) + " KB";
+  return (size / 1024 / 1024).toFixed(1) + " MB";
+}
+
+function hasAndroidBridge() {
+  return !!(window.Android && window.Android.listExternal);
+}
+
+function renderDeviceBody(path, items) {
+  const rows = items.map((item, index) => {
+    const meta = item.dir ? "文件夹" : formatSize(item.size);
+    return `<div class="dev-row ${item.dir ? "dir" : ""}" data-index="${index}"
+      role="button" tabindex="0" aria-label="${escapeHtmlAttr(item.name)}">
+      <svg class="icon"><use href="#${item.dir ? "i-folder" : "i-file"}"/></svg>
+      <span class="dev-name">${escapeHtml(item.name)}</span>
+      <span class="dev-meta">${meta}</span></div>`;
+  }).join("");
+  return `<div class="dev-path">${escapeHtml(path)}</div>
+    <div class="dev-list">${rows || '<div class="dev-empty">（空目录）</div>'}</div>
+    <div class="dev-actions">
+      <button class="tool-btn" id="dev-up">上一级</button>
+      <button class="tool-btn" id="dev-root">根目录</button>
+    </div>`;
+}
+
+function openDeviceBrowser(path) {
+  if (!hasAndroidBridge()) {
+    toast("当前环境不支持设备文件浏览");
+    return;
+  }
+  if (!window.Android.hasStorageAccess()) {
+    showDialog({
+      title: "需要文件访问权限",
+      bodyHtml: `<div>浏览设备文件需要「所有文件访问权限」。授权后回到 App 再试一次。</div>`,
+      okLabel: "去授权",
+      showCancel: true,
+      onOk: () => {
+        Android.requestStorageAccess();
+        toast("授权后请再次打开");
+      },
+    });
+    return;
+  }
+  let items = [];
+  try {
+    items = JSON.parse(Android.listExternal(path) || "[]");
+  } catch (err) {
+    items = [];
+    diag("listExternal failed: " + err);
+  }
+  showDialog({
+    title: "设备文件",
+    bodyHtml: renderDeviceBody(path, items),
+    okLabel: "关闭",
+    showCancel: false,
+    onOk: () => null,
+  });
+  const list = $("#dialog-body");
+  list.querySelectorAll(".dev-row").forEach((row) => {
+    row.onclick = () => {
+      const item = items[Number(row.dataset.index)];
+      if (!item) return;
+      if (item.dir) {
+        openDeviceBrowser(item.path);
+      } else if (TEXT_EXTENSIONS.some((ext) => item.name.toLowerCase().endsWith(ext))) {
+        confirmDialog("导入文件", `把 ${item.name} 复制到工作区？`, () => {
+          const text = Android.readExternal(item.path);
+          if (text === null || text === undefined) {
+            toast("读取失败（文件太大或不可读）");
+            return;
+          }
+          const folder = currentFolder();
+          const target = uniquePath(folder ? folder + "/" + item.name : item.name);
+          Workspace.createFile(target, text);
+          renderTree();
+          renderTabs();
+          openFile(target);
+          toast("已导入 " + target);
+        });
+      } else {
+        toast("只支持导入文本文件");
+      }
+    };
+  });
+  const up = $("#dev-up");
+  if (up) {
+    up.onclick = () => {
+      const parent = path.replace(/\/[^/]+$/, "");
+      openDeviceBrowser(parent || "/storage/emulated/0");
+    };
+  }
+  const root = $("#dev-root");
+  if (root) root.onclick = () => openDeviceBrowser("/storage/emulated/0");
+}
+
+/* ---------------------------------------------------------------- 诊断日志 */
+const diagLog = [];
+
+function diag(message) {
+  const line = `[${new Date().toISOString()}] ${message}`;
+  diagLog.push(line);
+  if (diagLog.length > 300) diagLog.shift();
+}
+
+function installDiagHooks() {
+  const originalError = console.error.bind(console);
+  const originalWarn = console.warn.bind(console);
+  console.error = (...args) => { diag("console.error " + args.join(" ")); originalError(...args); };
+  console.warn = (...args) => { diag("console.warn " + args.join(" ")); originalWarn(...args); };
+  window.onerror = (message, source, line) => {
+    diag(`onerror ${message} @${source}:${line}`);
+    return false;
+  };
+  window.addEventListener("unhandledrejection", (event) => {
+    diag("unhandledrejection " + (event.reason && event.reason.message ? event.reason.message : event.reason));
+  });
+  diag("启动：ua=" + navigator.userAgent);
+}
+
+async function exportDiagnostics() {
+  let native = {};
+  try {
+    if (window.Android && Android.diagnostics) {
+      native = JSON.parse(Android.diagnostics());
+    }
+  } catch (err) {
+    native = { error: String(err) };
+  }
+  const payload = {
+    generatedAt: new Date().toISOString(),
+    app: "pymini-android",
+    runtime: app.pyodide ? "CPython " + app.pyodide.version : null,
+    userAgent: navigator.userAgent,
+    settings: app.settings,
+    native,
+    jsLog: diagLog,
+  };
+  const text = JSON.stringify(payload, null, 2);
+  try {
+    await androidSaveFile("pymini-diagnostics.json", text);
+    toast("诊断日志已导出");
+  } catch (err) {
+    copyText(text);
+    toast("已复制诊断日志");
+  }
+}
+
+function applyOutputCollapseSoon() {
+  setTimeout(() => {
+    if (typeof Editor !== "undefined" && Editor.cm) {
+      applyOutputCollapse();
+    } else {
+      setTimeout(applyOutputCollapseSoon, 200);
+    }
+  }, 100);
+}
+
 /* ---------------------------------------------------------------- 启动 */
 function setBoot(text, progress) {
   $("#boot-text").textContent = text;
@@ -982,6 +1158,7 @@ async function boot() {
     renderLibs();
     setStatusRight("就绪，点「运行」执行当前文件");
   } catch (err) {
+    diag("启动失败：" + (err && err.stack ? err.stack : err));
     showBootError(err);
   }
 }
@@ -1013,6 +1190,12 @@ function bindEvents() {
   $("#btn-import").onclick = importFile;
   $("#btn-export").onclick = exportActive;
   $("#btn-clear").onclick = clearConsole;
+  $("#btn-collapse").onclick = () => {
+    app.settings.outCollapsed = !app.settings.outCollapsed;
+    saveSettings();
+    applyOutputCollapse();
+    setTimeout(() => Editor.refresh(), 80);
+  };
   $("#btn-copy-out").onclick = () => {
     const out = $("#console-out").textContent + "\n" + $("#console-err").textContent;
     copyText(out.trim());
@@ -1039,6 +1222,8 @@ function bindEvents() {
       { label: "导出项目 zip", action: exportProject },
       { label: "导入项目 zip", action: importProject },
       { label: "导出输出", action: saveOutput },
+      { label: "浏览设备文件…", action: () => openDeviceBrowser("/storage/emulated/0") },
+      { label: "导出诊断日志", action: exportDiagnostics },
     ]);
   };
   window.addEventListener("resize", () => Editor.refresh && Editor.refresh());
@@ -1090,6 +1275,9 @@ function openSettings() {
     <label>主题</label>
     <select id="set-theme">${themes.map(([value, label]) =>
       `<option value="${value}" ${app.settings.theme === value ? "selected" : ""}>${label}</option>`).join("")}</select>
+    <label>界面缩放</label>
+    <select id="set-scale">${[0.9, 1, 1.1, 1.2, 1.3].map((scale) =>
+      `<option value="${scale}" ${Number(app.settings.uiScale || 1) === scale ? "selected" : ""}>${Math.round(scale * 100)}%</option>`).join("")}</select>
     <label>缩进</label>
     <select id="set-tab">${[2, 4, 8].map((size) =>
       `<option value="${size}" ${Number(app.settings.tabSize) === size ? "selected" : ""}>${size} 空格</option>`).join("")}</select>
@@ -1101,6 +1289,7 @@ function openSettings() {
       app.settings.fontSize = parseFloat($("#set-font").value);
       app.settings.theme = $("#set-theme").value;
       app.settings.tabSize = parseInt($("#set-tab").value, 10);
+      app.settings.uiScale = parseFloat($("#set-scale").value);
       saveSettings();
       applySettings();
       toast("设置已应用");
@@ -1133,6 +1322,8 @@ function closeSidebar() {
 window.addEventListener("DOMContentLoaded", () => {
   loadSettings();
   Workspace.load();
+  installDiagHooks();
+  applyOutputCollapseSoon();
   FX.bindRipples();
   bindEvents();
   boot();

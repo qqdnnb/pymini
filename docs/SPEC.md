@@ -137,7 +137,7 @@
 
 | 部分 | 说明 |
 |---|---|
-| `MainActivity.java` | WebView + assets 拦截（`https://appassets.pymini.local`）+ 系统文件选择/保存的 JS 桥 |
+| `MainActivity.java` | WebView + assets 拦截 + JS 桥（文本/二进制文件选择与保存、设备文件浏览、诊断信息、Toast） |
 | `assets/index.html` | IDE 布局：工具栏、资源管理器、标签页、编辑器、控制台/问题/大纲、状态栏 |
 | `assets/js/workspace.js` | 文件/文件夹/标签模型，localStorage 持久化 |
 | `assets/js/editor.js` | CodeMirror：补全（`pymini.introspect.complete`）、诊断（`pymini_lint`）、主题/字号 |
@@ -151,7 +151,17 @@
 所以控制台能实时刷新、界面不卡死；VM 里每 2048 条指令查一次 `pymini_should_stop()`，
 在语句执行中途也能中断（前提是 JS 能跑到——单条超长循环仍会占住主线程）。
 
-限制：`open()` 是 Pyodide 的内存文件系统；没有多线程/子进程/pip；需要 WebView 支持 WASM。
+设备文件：需要 Android 11+ 的「所有文件访问权限」（`MANAGE_EXTERNAL_STORAGE`，旧系统用读写权限），
+授权后可浏览 `/storage/emulated/0` 并导入文本文件到工作区；导出走系统文件选择器。
+
+诊断：`导出诊断日志` 会生成 JSON（包名/版本、Android/设备/WebView、存储授权状态、最近 200 条控制台
+日志、JS 异常与未处理 Promise）。
+
+无障碍与适配：主要按钮有 `aria-label`，文件树/标签/对话框有 role，`:focus-visible` 焦点环，
+设置里可调界面缩放（90%–130%），输出面板可折叠，横屏高度小于 560px 时使用紧凑布局。
+
+限制：`open()` 是 Pyodide 的内存文件系统；没有多线程/子进程/pip；需要 WebView 支持 WASM；
+长循环的「停止」仍只能在语句边界生效（Worker 级中断尚未接入）。
 
 ## 10. 测试
 
