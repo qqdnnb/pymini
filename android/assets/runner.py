@@ -147,6 +147,18 @@ def pymini_symbols(source):
     return introspect.symbols(source)
 
 
+def pymini_signature(source, name):
+    return introspect.signature_for(source, name)
+
+
+def pymini_definition(source, name):
+    return introspect.find_definition(source, name)
+
+
+def pymini_format(source):
+    return introspect.format_source(source)
+
+
 def pymini_version():
     return getattr(sys, "version", "?")
 

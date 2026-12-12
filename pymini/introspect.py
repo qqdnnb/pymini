@@ -252,6 +252,85 @@ def complete(source, offset):
     return items
 
 
+# ---------------------------------------------------------------- 签名/定义
+DEF_SIG_RE = re.compile(r"(?m)^[ \t]*def[ \t]+{name}[ \t]*\(([^)]*)\)")
+BUILTIN_SIGS = {}
+
+
+def _builtin_signatures():
+    if BUILTIN_SIGS:
+        return BUILTIN_SIGS
+    from . import help_
+
+    for name, (signature, _text) in help_.BUILTIN_DOCS.items():
+        BUILTIN_SIGS[name] = signature
+    return BUILTIN_SIGS
+
+
+def signature_for(source, name):
+    """返回函数的签名文本（含参数），找不到返回 None。"""
+    match = DEF_SIG_RE.search(source, 0)
+    for match in re.finditer(rf"(?m)^[ \t]*def[ \t]+{re.escape(name)}[ \t]*\(([^)]*)\)",
+                             source):
+        tail = source[match.start():match.end() + 80]
+        returns = re.search(r"\)\s*->\s*([^:\n]+):", tail)
+        params = " ".join(match.group(1).split())
+        suffix = f" -> {returns.group(1).strip()}" if returns else ""
+        return f"{name}({params}){suffix}"
+    builtin = _builtin_signatures().get(name)
+    if builtin:
+        return builtin
+    return None
+
+
+def find_definition(source, name):
+    """找名字的定义行（def/class/赋值），返回 1 起的行号或 None。"""
+    if not name or not name.isidentifier():
+        return None
+    patterns = [
+        rf"(?m)^[ \t]*(?:def|class)[ \t]+{re.escape(name)}\b",
+        rf"(?m)^[ \t]*{re.escape(name)}[ \t]*=[^=]",
+        rf"(?m)^[ \t]*{re.escape(name)}[ \t]*:[^=]",
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, source)
+        if match:
+            return source.count("\n", 0, match.start()) + 1
+    return None
+
+
+def word_at(source, offset):
+    start = offset
+    while start > 0 and (source[start - 1].isalnum() or source[start - 1] == "_"):
+        start -= 1
+    end = offset
+    while end < len(source) and (source[end].isalnum() or source[end] == "_"):
+        end += 1
+    return source[start:end], start, end
+
+
+# ---------------------------------------------------------------- 格式化
+def format_source(source):
+    """保守格式化：去行尾空白、缩进里的 tab 换 4 空格、最多两个连续空行、末尾一个换行。"""
+    lines = source.splitlines()
+    output = []
+    blank = 0
+    for line in lines:
+        stripped_right = line.rstrip()
+        if not stripped_right:
+            blank += 1
+            if blank <= 2:
+                output.append("")
+            continue
+        blank = 0
+        indent = len(stripped_right) - len(stripped_right.lstrip(" \t"))
+        prefix = stripped_right[:indent].replace("\t", "    ")
+        output.append(prefix + stripped_right[indent:])
+    while output and not output[-1]:
+        output.pop()
+    return "\n".join(output) + "\n"
+
+
 # ---------------------------------------------------------------- 文档符号
 def symbols(source):
     try:

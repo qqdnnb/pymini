@@ -26,7 +26,31 @@ function toast(message) {
 }
 
 function setStatusRight(text) {
-  $("#status-right").textContent = text;
+  const chip = $("#status-right");
+  chip.textContent = text;
+  FX.flash(chip);
+}
+
+function copyText(text) {
+  if (!text) { toast("没有可复制的内容"); return; }
+  const done = () => toast("已复制");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else {
+    fallbackCopy(text, done);
+  }
+}
+
+function fallbackCopy(text, done) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  try { document.execCommand("copy"); done(); }
+  catch (err) { toast("复制失败"); }
+  area.remove();
 }
 
 /* ---------------------------------------------------------------- 设置 */
@@ -363,6 +387,9 @@ function renderProblems() {
   }
   badge.hidden = false;
   badge.textContent = String(app.problems.length);
+  badge.classList.remove("pop");
+  void badge.offsetWidth;
+  badge.classList.add("pop");
   const first = app.problems[0];
   errorBar.hidden = false;
   errorBar.textContent = `第 ${first.line} 行：${first.message}`;
@@ -527,6 +554,9 @@ async function runCurrent() {
   app.running = true;
   app.stopRequested = false;
   updateRunButtons();
+  $("#btn-run").classList.add("running");
+  $("#run-progress").classList.add("active");
+  FX.haptic(12);
   switchOutTab("console");
   clearConsole();
   setStatusRight("运行中…");
@@ -557,6 +587,7 @@ async function runCurrent() {
     } else {
       setStatusRight(`退出码 ${final.code} · ${ms} ms`);
       switchOutTab("problems");
+      FX.haptic(24);
     }
   } catch (err) {
     $("#console-err").textContent = String(err && err.stack ? err.stack : err);
@@ -565,6 +596,8 @@ async function runCurrent() {
     app.running = false;
     app.stopRequested = false;
     updateRunButtons();
+    $("#btn-run").classList.remove("running");
+    $("#run-progress").classList.remove("active");
     refreshProblems();
   }
 }
@@ -700,6 +733,9 @@ async function boot() {
       lint: app.pyodide.globals.get("pymini_lint"),
       complete: app.pyodide.globals.get("pymini_complete"),
       symbols: app.pyodide.globals.get("pymini_symbols"),
+      signature: app.pyodide.globals.get("pymini_signature"),
+      definition: app.pyodide.globals.get("pymini_definition"),
+      format: app.pyodide.globals.get("pymini_format"),
     };
     app.ready = true;
     $("#runtime-badge").textContent = "CPython " + app.pyodide.version;
@@ -756,6 +792,10 @@ function bindEvents() {
   $("#btn-import").onclick = importFile;
   $("#btn-export").onclick = exportActive;
   $("#btn-clear").onclick = clearConsole;
+  $("#btn-copy-out").onclick = () => {
+    const out = $("#console-out").textContent + "\n" + $("#console-err").textContent;
+    copyText(out.trim());
+  };
   $("#boot-retry").onclick = () => {
     $("#boot-error").textContent = "";
     $("#boot-retry").style.display = "none";
@@ -766,6 +806,9 @@ function bindEvents() {
   });
   $("#btn-more").onclick = () => {
     menuDialog("更多", [
+      { label: "搜索 / 替换", action: () => Editor.cm.execCommand("find") },
+      { label: "格式化当前文件", action: formatActive },
+      { label: "插入代码片段", action: openSnippets },
       { label: "设置", action: openSettings },
       { label: "关于 pymini", action: openAbout },
       { label: "运行当前文件", action: runCurrent },
@@ -773,6 +816,38 @@ function bindEvents() {
     ]);
   };
   window.addEventListener("resize", () => Editor.refresh && Editor.refresh());
+}
+
+function formatActive() {
+  const changed = Editor.format();
+  if (changed) {
+    Workspace.setContent(Workspace.state.active, Editor.getText());
+    Workspace.save();
+    toast("已格式化");
+    setStatusRight("已格式化");
+  } else {
+    toast("格式化失败（可能语法不完整）");
+  }
+}
+
+function openSnippets() {
+  const items = [
+    { name: "def 函数", text: "def function(args):\n    pass\n" },
+    { name: "class 类", text: "class Name:\n    def __init__(self):\n        pass\n" },
+    { name: "for 循环", text: "for item in items:\n    pass\n" },
+    { name: "try/except", text: "try:\n    pass\nexcept Exception as err:\n    print(err)\n" },
+    { name: "with 文件", text: "with open(path) as f:\n    pass\n" },
+  ];
+  menuDialog("插入代码片段", items.map((item) => ({
+    label: item.name,
+    action: () => {
+      const cursor = Editor.cm.getCursor();
+      Editor.cm.replaceRange(item.text, cursor);
+      Editor.cm.focus();
+      FX.pop(Editor.cm);
+      toast("已插入 " + item.name);
+    },
+  })));
 }
 
 function openSettings() {
@@ -832,6 +907,7 @@ function closeSidebar() {
 window.addEventListener("DOMContentLoaded", () => {
   loadSettings();
   Workspace.load();
+  FX.bindRipples();
   bindEvents();
   boot();
 });

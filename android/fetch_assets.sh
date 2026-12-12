@@ -36,11 +36,12 @@ cp "$TMP/cm/lib/codemirror.js" "$TMP/cm/lib/codemirror.css" "$ASSETS/codemirror/
 cp "$TMP/cm/theme/dracula.css" "$TMP/cm/theme/material-darker.css" "$ASSETS/codemirror/theme/"
 cp "$TMP/cm/mode/python/python.js" "$ASSETS/codemirror/mode/python.js"
 for addon in edit/matchbrackets edit/closebrackets selection/active-line \
-             fold/foldcode fold/foldgutter lint/lint hint/show-hint; do
+             fold/foldcode fold/foldgutter lint/lint hint/show-hint \
+             dialog/dialog search/search search/searchcursor; do
   base=$(basename "$addon")
   cp "$TMP/cm/addon/$addon.js" "$ASSETS/codemirror/cm_$base.js"
 done
-for css in fold/foldgutter lint/lint hint/show-hint; do
+for css in fold/foldgutter lint/lint hint/show-hint dialog/dialog; do
   base=$(basename "$css")
   cp "$TMP/cm/addon/$css.css" "$ASSETS/codemirror/cm_$base.css"
 done
