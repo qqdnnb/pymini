@@ -10,7 +10,14 @@ const app = {
   stopRequested: false,
   problems: [],
   settings: { fontSize: 13.5, theme: "dracula", tabSize: 4, wrap: true,
-              uiScale: 1, outCollapsed: false },
+              uiScale: 1, outCollapsed: false, workerMode: false },
+  pyminiFiles: {},
+  runnerText: "",
+  worker: null,
+  workerReady: false,
+  workerRunning: false,
+  workerFinish: null,
+  stopped: false,
   saveTimer: 0,
   lintTimer: 0,
 };
@@ -516,6 +523,7 @@ function installPymini() {
         const full = "/pymini_src/" + relative;
         fsMkdir(full.slice(0, full.lastIndexOf("/")));
         app.pyodide.FS.writeFile(full, text, { encoding: "utf8" });
+        app.pyminiFiles[relative] = text;
         setBoot(`安装 pymini（${index + 1}/${files.length}）`, 55 + (index / files.length) * 30);
       }
     });
@@ -546,6 +554,16 @@ function updateRunButtons() {
 }
 
 async function runCurrent() {
+  if (!app.ready) { toast("运行时还没加载完"); return; }
+  if (app.running) return;
+  if (app.settings.workerMode && typeof Worker !== "undefined") {
+    const handled = await runInWorker();
+    if (handled) return;
+  }
+  return runMainThread();
+}
+
+async function runMainThread() {
   if (!app.ready) { toast("运行时还没加载完"); return; }
   if (app.running) return;
 
@@ -618,7 +636,131 @@ async function runCurrent() {
   }
 }
 
+function ensureWorker() {
+  if (app.worker && app.workerReady) return Promise.resolve();
+  if (ensureWorker.promise) return ensureWorker.promise;
+  ensureWorker.promise = new Promise((resolve, reject) => {
+    let settled = false;
+    let worker;
+    try {
+      worker = new Worker("worker.js");
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { worker.terminate(); } catch (err) { /* 忽略 */ }
+      reject(new Error("Worker 启动超时"));
+    }, 25000);
+    worker.onerror = (event) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { worker.terminate(); } catch (err) { /* 忽略 */ }
+      reject(new Error(event.message || "Worker 加载失败"));
+    };
+    worker.onmessage = (event) => {
+      const message = event.data || {};
+      if (message.type === "booted" && !settled) {
+        settled = true;
+        clearTimeout(timer);
+        app.worker = worker;
+        app.workerReady = true;
+        resolve();
+      } else if (message.type === "error" && !settled) {
+        settled = true;
+        clearTimeout(timer);
+        try { worker.terminate(); } catch (err) { /* 忽略 */ }
+        reject(new Error(message.message || "Worker 启动失败"));
+      }
+    };
+    worker.postMessage({ type: "boot", runner: app.runnerText, files: app.pyminiFiles });
+  }).finally(() => {
+    ensureWorker.promise = null;
+  });
+  return ensureWorker.promise;
+}
+
+async function runInWorker() {
+  const path = Workspace.state.active || "main.py";
+  const source = Editor.getText();
+  try {
+    if (!Object.keys(app.pyminiFiles).length) throw new Error("pymini 文件未就绪");
+    await ensureWorker();
+  } catch (err) {
+    diag("Worker 启动失败，回退主线程：" + err);
+    toast("Worker 启动失败，已回退主线程运行");
+    app.settings.workerMode = false;
+    saveSettings();
+    return false;
+  }
+
+  app.running = true;
+  app.workerRunning = true;
+  app.stopped = false;
+  updateRunButtons();
+  $("#btn-run").classList.add("running");
+  $("#run-progress").classList.add("active");
+  switchOutTab("console");
+  clearConsole();
+  setStatusRight("Worker 运行中…");
+  const started = performance.now();
+
+  return await new Promise((resolve) => {
+    const worker = app.worker;
+    const finish = (code, out, err) => {
+      worker.removeEventListener("message", onMessage);
+      const stopped = app.stopped;
+      app.stopped = false;
+      app.workerFinish = null;
+      if (out) $("#console-out").textContent = out;
+      if (err) $("#console-err").textContent = err;
+      if (!$("#console-out").textContent && !$("#console-err").textContent) {
+        $("#console-out").textContent = "（没有输出）";
+      }
+      const ms = Math.round(performance.now() - started);
+      setStatusRight((stopped ? "已停止" : code === 0 ? "完成" : "退出码 " + code)
+        + " · " + ms + " ms · Worker");
+      app.running = false;
+      app.workerRunning = false;
+      updateRunButtons();
+      $("#btn-run").classList.remove("running");
+      $("#run-progress").classList.remove("active");
+      refreshProblems();
+      resolve(true);
+    };
+    const onMessage = (event) => {
+      const message = event.data || {};
+      if (message.type === "output") {
+        $("#console-out").textContent = message.out;
+        $("#console-err").textContent = message.err;
+      } else if (message.type === "done") {
+        finish(message.code, message.out, message.err);
+      } else if (message.type === "error") {
+        finish(1, "", message.message);
+      }
+    };
+    app.workerFinish = finish;
+    worker.addEventListener("message", onMessage);
+    worker.postMessage({ type: "run", source, filename: path, files: Workspace.state.files });
+  });
+}
+
 function stopRun() {
+  if (app.workerRunning && app.worker) {
+    app.stopped = true;
+    try { app.worker.terminate(); } catch (err) { /* 忽略 */ }
+    app.worker = null;
+    app.workerReady = false;
+    if (app.workerFinish) {
+      const finish = app.workerFinish;
+      app.workerFinish = null;
+      finish(130, "", "KeyboardInterrupt: 已停止（Worker 终止）");
+    }
+    return;
+  }
   if (!app.running) return;
   app.stopRequested = true;
   setStatusRight("正在停止…");
@@ -1116,7 +1258,9 @@ async function boot() {
     setBoot("安装 pymini…", 55);
     await installPymini();
     setBoot("初始化解释器…", 92);
-    await app.pyodide.runPythonAsync(await fetchText("runner.py"));
+    const runner = await fetchText("runner.py");
+    app.runnerText = runner;
+    await app.pyodide.runPythonAsync(runner);
     app.api = {
       prepare: app.pyodide.globals.get("pymini_prepare"),
       step: app.pyodide.globals.get("pymini_step"),
@@ -1278,6 +1422,11 @@ function openSettings() {
     <label>界面缩放</label>
     <select id="set-scale">${[0.9, 1, 1.1, 1.2, 1.3].map((scale) =>
       `<option value="${scale}" ${Number(app.settings.uiScale || 1) === scale ? "selected" : ""}>${Math.round(scale * 100)}%</option>`).join("")}</select>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:12px">
+      <input type="checkbox" id="set-worker" style="width:auto"
+             ${app.settings.workerMode ? "checked" : ""}>
+      Worker 运行（实验：可真正停止长循环，首次启动稍慢）
+    </label>
     <label>缩进</label>
     <select id="set-tab">${[2, 4, 8].map((size) =>
       `<option value="${size}" ${Number(app.settings.tabSize) === size ? "selected" : ""}>${size} 空格</option>`).join("")}</select>
@@ -1290,6 +1439,7 @@ function openSettings() {
       app.settings.theme = $("#set-theme").value;
       app.settings.tabSize = parseInt($("#set-tab").value, 10);
       app.settings.uiScale = parseFloat($("#set-scale").value);
+      app.settings.workerMode = !!$("#set-worker").checked;
       saveSettings();
       applySettings();
       toast("设置已应用");

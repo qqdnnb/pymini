@@ -53,7 +53,7 @@ pymini -c "print(1 + 2)"
 
 ## 安卓 App（APK）
 
-下载安装包：<https://github.com/qqdnnb/pymini/releases/download/v0.10.0-android/pymini-android.apk>
+下载安装包：<https://github.com/qqdnnb/pymini/releases/download/v0.11.0-android/pymini-android.apk>
 
 App 是一个离线的移动 IDE：
 
@@ -77,6 +77,8 @@ App 是一个离线的移动 IDE：
 - **设备文件**：授权后浏览手机存储（`/storage/emulated/0`），点 `.py/.txt/.md` 直接导入工作区
 - **诊断日志**：一键导出 JSON（App/WebView/系统信息 + 控制台与 JS 异常），方便反馈问题
 - **无障碍与适配**：按钮 aria 标注、键盘焦点环、界面缩放 90%–130%、输出面板可折叠、横屏紧凑布局
+- **Worker 运行（实验）**：设置里开启后，代码跑在独立线程，`while True:` 也能被「停止」真正打断；
+  启动稍慢、会多占一份内存；Worker 起不来会自动回退主线程
 - **运行**：分步执行，控制台实时输出，可中途「停止」；语法错误给出精确行列
 - **设置**：字号、主题（Dracula / Material Dark / 浅色）、缩进宽度
 - 运行环境是内置的 CPython（Pyodide/WebAssembly）+ pymini 源码，**完全离线**；
