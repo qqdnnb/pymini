@@ -41,7 +41,8 @@ pip install .    # provides the `pymini` command
 - Comprehensions: list / set / dict / generator, multiple `for` and `if`
 - f-strings: expressions, `!r` / `!s`, format specs, dynamic widths (`f"{x:>{width}}"`), `{x=}`
 - Modules: `import`, `from ... import`, `import *`, relative imports, packages, `sys.path`, caching, `./pm -m`
-- Stdlib subset: `sys math os time random json re collections string`; `itertools` and `functools`
+- Stdlib subset: `sys math os time random json re collections string datetime pathlib csv argparse
+  statistics fractions io`; `itertools` and `functools`
   are written in pymini itself; host modules loaded by Pyodide (e.g. `numpy`) can be imported too
 - Files: text and binary `open()`, `with`, line iteration
 - REPL: result repr, `_`, multi-line input, history

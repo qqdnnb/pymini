@@ -1233,6 +1233,81 @@ function applyOutputCollapseSoon() {
   }, 100);
 }
 
+/* ---------------------------------------------------------------- 应用内更新 */
+function compareVersions(left, right) {
+  const parse = (text) => {
+    const match = /(\d+)\.(\d+)\.(\d+)/.exec(String(text || ""));
+    return match ? match.slice(1).map(Number) : [0, 0, 0];
+  };
+  const a = parse(left);
+  const b = parse(right);
+  for (let index = 0; index < 3; index += 1) {
+    if (a[index] !== b[index]) return a[index] - b[index];
+  }
+  return 0;
+}
+
+function checkUpdate() {
+  if (!(window.Android && Android.checkUpdate)) {
+    toast("当前环境不支持检查更新");
+    return;
+  }
+  toast("正在检查更新…");
+  try {
+    Android.checkUpdate("qqdnnb/pymini");
+  } catch (err) {
+    toast("检查更新失败：" + err);
+  }
+}
+
+window.pyminiUpdateInfo = function (jsonText) {
+  let info;
+  try {
+    info = JSON.parse(jsonText);
+  } catch (err) {
+    toast("检查更新失败：数据解析错误");
+    return;
+  }
+  if (!info.apk) {
+    toast("最新 Release 里没有 APK");
+    return;
+  }
+  const current = info.current || "0";
+  const latest = info.tag || "";
+  if (compareVersions(latest, current) <= 0) {
+    toast("已是最新版本（" + current + "）");
+    return;
+  }
+  const notes = String(info.notes || "").slice(0, 900);
+  showDialog({
+    title: "发现新版本 " + latest,
+    bodyHtml: `<div style="margin-bottom:8px;color:var(--muted);font-size:12px">
+      当前 ${escapeHtml(current)} → ${escapeHtml(latest)}</div>
+      <pre style="white-space:pre-wrap;font-size:12px;max-height:30vh;overflow:auto;margin:0">${escapeHtml(notes)}</pre>`,
+    okLabel: "下载并安装",
+    onOk: () => {
+      try {
+        Android.installUpdate(info.apk);
+        toast("开始下载更新…");
+      } catch (err) {
+        toast("下载失败：" + err);
+      }
+    },
+  });
+};
+
+window.pyminiUpdateError = function (message) {
+  toast("检查更新失败：" + message);
+};
+
+window.pyminiUpdateInstallResult = function (code) {
+  if (code === "0") {
+    toast("更新已安装，重启 App 生效");
+  } else {
+    toast("安装未完成（结果码 " + code + "）");
+  }
+};
+
 /* ---------------------------------------------------------------- 启动 */
 function setBoot(text, progress) {
   $("#boot-text").textContent = text;
@@ -1368,6 +1443,7 @@ function bindEvents() {
       { label: "导出输出", action: saveOutput },
       { label: "浏览设备文件…", action: () => openDeviceBrowser("/storage/emulated/0") },
       { label: "导出诊断日志", action: exportDiagnostics },
+      { label: "检查更新", action: checkUpdate },
     ]);
   };
   window.addEventListener("resize", () => Editor.refresh && Editor.refresh());

@@ -92,6 +92,8 @@
 | `re` | 宿主适配 | search/match/fullmatch/findall/sub/split/compile 与常用 flags |
 | `collections` | 宿主适配 | Counter/deque/OrderedDict/defaultdict/namedtuple |
 | `string` | 宿主常量 | ascii_letters/digits/punctuation/whitespace 等 |
+| `datetime` `pathlib` `csv` `argparse` `statistics` `fractions` `io` | 宿主适配（回退导入） | 常用 API；`pathlib` 在 App 里操作 Pyodide 内存盘 |
+| 更新检查 | Java + GitHub API | 读取 `releases/latest`，下载 APK 交给 PackageInstaller |
 | `itertools` | **pymini 自己写** | chain/count/cycle/repeat/islice/takewhile/dropwhile/product |
 | `functools` | **pymini 自己写** | reduce/partial/lru_cache |
 

@@ -1,7 +1,12 @@
 package dev.pymini.app;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.app.PendingIntent;
+import android.content.pm.PackageInstaller;
 import android.content.res.AssetManager;
 import android.database.Cursor;
 import android.net.Uri;
@@ -26,7 +31,11 @@ import org.json.JSONException;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.io.File;
 import java.util.LinkedList;
 import java.io.IOException;
@@ -300,6 +309,78 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void checkUpdate(String repo) {
+            new Thread(() -> {
+                try {
+                    URL url = new URL("https://api.github.com/repos/" + repo + "/releases/latest");
+                    HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+                    connection.setRequestProperty("Accept", "application/vnd.github+json");
+                    connection.setRequestProperty("User-Agent", "pymini-android");
+                    connection.setConnectTimeout(15000);
+                    connection.setReadTimeout(15000);
+                    java.io.InputStream stream = connection.getInputStream();
+                    ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                    byte[] chunk = new byte[8192];
+                    int count;
+                    while ((count = stream.read(chunk)) > 0) {
+                        buffer.write(chunk, 0, count);
+                    }
+                    stream.close();
+                    JSONObject data = new JSONObject(buffer.toString("UTF-8"));
+                    JSONObject result = new JSONObject();
+                    result.put("tag", data.optString("tag_name"));
+                    result.put("name", data.optString("name"));
+                    result.put("notes", data.optString("body"));
+                    result.put("current", versionName());
+                    String apkUrl = "";
+                    JSONArray assets = data.optJSONArray("assets");
+                    if (assets != null) {
+                        for (int index = 0; index < assets.length(); index += 1) {
+                            JSONObject asset = assets.optJSONObject(index);
+                            if (asset == null) {
+                                continue;
+                            }
+                            String name = asset.optString("name");
+                            if (name.endsWith(".apk")) {
+                                apkUrl = asset.optString("browser_download_url");
+                                break;
+                            }
+                        }
+                    }
+                    result.put("apk", apkUrl);
+                    callJsRaw("window.pyminiUpdateInfo(" + JSONObject.quote(result.toString()) + ")");
+                } catch (Exception err) {
+                    callJsRaw("window.pyminiUpdateError(" + JSONObject.quote(String.valueOf(err)) + ")");
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void installUpdate(String apkUrl) {
+            new Thread(() -> {
+                try {
+                    File target = new File(getCacheDir(), "pymini-update.apk");
+                    URL url = new URL(apkUrl);
+                    HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+                    connection.setConnectTimeout(20000);
+                    connection.setReadTimeout(60000);
+                    connection.setRequestProperty("User-Agent", "pymini-android");
+                    try (java.io.InputStream input = new BufferedInputStream(connection.getInputStream());
+                         FileOutputStream output = new FileOutputStream(target)) {
+                        byte[] chunk = new byte[16384];
+                        int count;
+                        while ((count = input.read(chunk)) > 0) {
+                            output.write(chunk, 0, count);
+                        }
+                    }
+                    installPackage(target);
+                } catch (Exception err) {
+                    callJsRaw("window.pyminiUpdateInstallResult(" + JSONObject.quote(String.valueOf(err)) + ")");
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
         public void toast(String message) {
             runOnUiThread(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
         }
@@ -359,6 +440,59 @@ public class MainActivity extends Activity {
                 callJs("pyminiSaveResult", id, "false");
             }
         }
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception err) {
+            return "unknown";
+        }
+    }
+
+    private void callJsRaw(String script) {
+        runOnUiThread(() -> web.evaluateJavascript(script, null));
+    }
+
+    private void installPackage(File apk) throws Exception {
+        PackageInstaller installer = getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(getPackageName());
+        int sessionId = installer.createSession(params);
+        PackageInstaller.Session session = installer.openSession(sessionId);
+        try (java.io.InputStream input = new java.io.FileInputStream(apk);
+             java.io.OutputStream output = session.openWrite("base.apk", 0, apk.length())) {
+            byte[] chunk = new byte[16384];
+            int count;
+            while ((count = input.read(chunk)) > 0) {
+                output.write(chunk, 0, count);
+            }
+            session.fsync(output);
+        }
+
+        String action = getPackageName() + ".INSTALL_RESULT";
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                try {
+                    unregisterReceiver(this);
+                } catch (Exception ignored) {
+                    // 已经注销
+                }
+                int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS,
+                        PackageInstaller.STATUS_FAILURE);
+                callJsRaw("window.pyminiUpdateInstallResult(" + JSONObject.quote(
+                        status == PackageInstaller.STATUS_SUCCESS
+                                ? "0" : String.valueOf(status)) + ")");
+            }
+        };
+        registerReceiver(receiver, new IntentFilter(action));
+        Intent intent = new Intent(action).setPackage(getPackageName());
+        int flags = 0x08000000 | 0x02000000;  // FLAG_UPDATE_CURRENT | FLAG_MUTABLE
+        PendingIntent pending = PendingIntent.getBroadcast(this, 1, intent, flags);
+        session.commit(pending.getIntentSender());
+        session.close();
     }
 
     private static boolean isExternalStorageManager() {

@@ -42,7 +42,8 @@ pymini -c "print(1 + 2)"
 - 推导式：列表 / 集合 / 字典 / 生成器，多 `for`、`if`
 - f-string：表达式、`!r`/`!s`、格式说明符、`{{}}`、`{x=}`
 - 模块：`import`、`from ... import`、`from ... import *`、相对导入（`from .x`）、包、`sys.path` 搜索、模块缓存、`./pm -m`
-- 标准库：`sys` `math` `os`（含 `os.path`）`time` `random` `json` `re` `collections` `string`；
+- 标准库：`sys` `math` `os`（含 `os.path`）`time` `random` `json` `re` `collections` `string`
+  `datetime` `pathlib` `csv` `argparse` `statistics` `fractions` `io`；
   `itertools`、`functools` 是用 pymini 自己写的
 - 文件：`open()` 文本模式，`read/readline/readlines/write/writelines/seek/tell/close`、`with`、逐行遍历
 - 交互界面：表达式显示 repr、`_` 记住上次结果、报错不退出、多行输入、
@@ -75,6 +76,7 @@ App 是一个离线的移动 IDE：
 - **项目打包**：整个工作区导出为 zip、再导入回来（系统文件选择器）
 - **输出保存**：控制台内容可一键存成文件
 - **设备文件**：授权后浏览手机存储（`/storage/emulated/0`），点 `.py/.txt/.md` 直接导入工作区
+- **应用内更新**：更多 → 检查更新（读 GitHub Release，下载后交给系统安装器确认）
 - **诊断日志**：一键导出 JSON（App/WebView/系统信息 + 控制台与 JS 异常），方便反馈问题
 - **无障碍与适配**：按钮 aria 标注、键盘焦点环、界面缩放 90%–130%、输出面板可折叠、横屏紧凑布局
 - **Worker 运行（实验）**：设置里开启后，代码跑在独立线程，`while True:` 也能被「停止」真正打断；

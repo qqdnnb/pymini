@@ -57,6 +57,13 @@ SNIPPETS = [
     'import sys\nprint(isinstance(sys.argv, list), isinstance(sys.modules, dict))',
     'import sys\nprint(sys.version_info if False else sys.maxsize)',
     'import math, json\nprint(math.floor(3.9), json.dumps(None))',
+    # 更多标准库（宿主适配）
+    'import datetime\nd = datetime.date(2024, 1, 1)\nprint(d, d.isoformat(), d.weekday())',
+    'import pathlib\np = pathlib.Path("examples")\nprint(p.name, p.exists(), p.is_dir(), sorted(x.name for x in p.iterdir())[:2])',
+    'import csv, io\nrows = list(csv.reader(io.StringIO("a,b\\n1,2\\n")))\nprint(rows)',
+    'import argparse\nparser = argparse.ArgumentParser()\nparser.add_argument("--name", default="x")\nprint(parser.parse_args([]).name)',
+    'import statistics\nprint(statistics.mean([1, 2, 3]), statistics.median([3, 1, 2]))',
+    'import fractions\nprint(fractions.Fraction(1, 3), fractions.Fraction(2, 4))',
 ]
 
 
