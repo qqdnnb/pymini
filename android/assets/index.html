@@ -2,51 +2,120 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>pymini</title>
 <link rel="stylesheet" href="codemirror/codemirror.css">
+<link rel="stylesheet" href="codemirror/cm_show-hint.css">
+<link rel="stylesheet" href="codemirror/cm_lint.css">
+<link rel="stylesheet" href="codemirror/cm_foldgutter.css">
 <link rel="stylesheet" href="codemirror/theme/dracula.css">
+<link rel="stylesheet" href="codemirror/theme/material-darker.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div class="title">pymini <small id="version"></small></div>
-  <div class="actions">
-    <select id="examples" aria-label="示例"></select>
-    <button id="run" class="primary">运行</button>
-    <button id="clear">清空</button>
+
+<header id="toolbar">
+  <button id="btn-menu" class="icon-btn" title="资源管理器">☰</button>
+  <div class="brand">pymini <small id="runtime-badge">加载中…</small></div>
+  <div class="toolbar-actions">
+    <button id="btn-new" class="tool-btn" title="新建文件">＋</button>
+    <button id="btn-save" class="tool-btn" title="保存">保存</button>
+    <button id="btn-run" class="tool-btn primary" title="运行 (Ctrl+Enter)">▶ 运行</button>
+    <button id="btn-stop" class="tool-btn danger" disabled title="停止">■</button>
+    <button id="btn-more" class="icon-btn" title="更多">⋯</button>
   </div>
 </header>
 
-<main>
-  <section class="pane editor-pane">
-    <textarea id="code" spellcheck="false"></textarea>
-  </section>
-  <section class="pane output-pane">
-    <div class="pane-title">输出 <span id="timing"></span></div>
-    <pre id="stdout" class="stdout"></pre>
-    <pre id="stderr" class="stderr"></pre>
-  </section>
-</main>
+<div id="layout">
+  <aside id="sidebar" class="panel">
+    <div class="panel-head">
+      <span>资源管理器</span>
+      <span class="panel-actions">
+        <button id="btn-newfile" class="mini-btn" title="新建文件">＋</button>
+        <button id="btn-newfolder" class="mini-btn" title="新建文件夹">▣+</button>
+        <button id="btn-refresh" class="mini-btn" title="刷新">⟳</button>
+      </span>
+    </div>
+    <div class="project-row"><span class="chevron">▾</span> PYTHON 项目</div>
+    <div id="file-tree" class="file-tree"></div>
+    <div class="panel-foot">
+      <button id="btn-import" class="foot-btn">导入文件</button>
+      <button id="btn-export" class="foot-btn">导出当前</button>
+    </div>
+  </aside>
 
-<footer>
-  <span id="status">正在启动…</span>
-  <span class="hint">Ctrl+Enter 运行 · 代码自动保存</span>
+  <div id="scrim" class="scrim" hidden></div>
+
+  <main id="editor-area">
+    <div id="tab-bar" class="tab-bar"></div>
+    <div id="editor-host"><textarea id="code"></textarea></div>
+    <div id="error-bar" class="error-bar" hidden></div>
+  </main>
+
+  <section id="output-area" class="panel">
+    <div class="out-tabs">
+      <button class="out-tab active" data-tab="console">控制台</button>
+      <button class="out-tab" data-tab="problems">问题 <span id="problem-count" class="badge" hidden>0</span></button>
+      <button class="out-tab" data-tab="outline">大纲</button>
+      <button class="out-tab right" id="btn-clear">清空</button>
+    </div>
+    <div id="panel-console" class="out-panel active">
+      <pre id="console-out" class="console-out"></pre>
+      <pre id="console-err" class="console-err"></pre>
+    </div>
+    <div id="panel-problems" class="out-panel">
+      <div id="problems-list" class="problems-list"></div>
+    </div>
+    <div id="panel-outline" class="out-panel">
+      <div id="outline-list" class="problems-list"></div>
+    </div>
+  </section>
+</div>
+
+<footer id="statusbar">
+  <span id="status-cursor">Ln 1, Col 1</span>
+  <span id="status-file">main.py</span>
+  <span id="status-lint" class="ok">✓ 无问题</span>
+  <span id="status-right">就绪</span>
 </footer>
 
+<!-- 启动遮罩 -->
 <div id="boot" class="boot">
   <div class="boot-card">
-    <div class="boot-title">pymini</div>
-    <div class="boot-text" id="boot-text">正在加载 Python 运行时（离线，首次约几秒）…</div>
+    <div class="boot-logo">pymini</div>
+    <div class="boot-text" id="boot-text">正在加载 Python 运行时（完全离线）…</div>
     <div class="bar"><div class="bar-fill" id="bar"></div></div>
+    <button id="boot-retry" class="tool-btn" style="display:none;margin-top:14px">重试</button>
+    <pre id="boot-error" class="boot-error"></pre>
   </div>
 </div>
 
+<!-- 通用对话框 -->
+<div id="dialog-mask" class="dialog-mask" hidden>
+  <div class="dialog">
+    <div class="dialog-title" id="dialog-title">标题</div>
+    <div class="dialog-body" id="dialog-body"></div>
+    <div class="dialog-actions">
+      <button id="dialog-cancel" class="tool-btn">取消</button>
+      <button id="dialog-ok" class="tool-btn primary">确定</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
 <script src="codemirror/codemirror.js"></script>
-<script src="codemirror/codemirror_matchbrackets.js"></script>
-<script src="codemirror/codemirror_closebrackets.js"></script>
+<script src="codemirror/cm_matchbrackets.js"></script>
+<script src="codemirror/cm_closebrackets.js"></script>
+<script src="codemirror/cm_active-line.js"></script>
+<script src="codemirror/cm_foldcode.js"></script>
+<script src="codemirror/cm_foldgutter.js"></script>
+<script src="codemirror/cm_lint.js"></script>
+<script src="codemirror/cm_show-hint.js"></script>
 <script src="codemirror/mode/python.js"></script>
 <script src="pyodide/pyodide.js"></script>
-<script src="app.js"></script>
+<script src="js/workspace.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>

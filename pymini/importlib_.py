@@ -65,8 +65,25 @@ class ImportSystem:
                 parent = self.import_module(parent_name)
                 if child in parent.dict:
                     return parent.dict[child]
+            host_module = self._import_host(name)
+            if host_module is not None:
+                return host_module
             raise PyRuntimeError(f"No module named '{name}'", kind="ModuleNotFoundError")
         return self._load_file_module(name, path)
+
+    def _import_host(self, name):
+        """回退：把宿主解释器里已安装的模块（如 Pyodide 加载的 numpy）包成 pymini 模块。"""
+        import importlib
+
+        try:
+            module = importlib.import_module(name)
+        except Exception:
+            return None
+        wrapped = PyModule(name, "<host>")
+        for key, value in vars(module).items():
+            if not key.startswith("__"):
+                wrapped.dict[key] = value
+        return wrapped
 
     def import_from(self, module, name):
         try:

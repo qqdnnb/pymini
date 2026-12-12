@@ -48,6 +48,8 @@ class VM:
 
         self.imports = _create_imports(self)
         self.imports.install_default_path()
+        self.poll = None          # 可选的停止检查：返回 True 就中断
+        self._poll_count = 0
         if builtins is None:
             from .builtins_ import make_builtins
 
@@ -194,6 +196,10 @@ class VM:
         line = 0
         try:
             while frames:
+                self._poll_count += 1
+                if self.poll is not None and (self._poll_count & 0x7FF) == 0:
+                    if self.poll():
+                        raise PyRuntimeError("运行被中断", kind="KeyboardInterrupt")
                 frame = frames[-1]
                 ins = frame.code.instrs[frame.pc]
                 line = ins.line

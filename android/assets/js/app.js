@@ -1,0 +1,837 @@
+/* pymini 安卓 IDE 主逻辑：启动、界面、运行、导入导出。 */
+
+const SETTINGS_KEY = "pymini.settings.v1";
+
+const app = {
+  pyodide: null,
+  api: null,
+  ready: false,
+  running: false,
+  stopRequested: false,
+  problems: [],
+  settings: { fontSize: 13.5, theme: "dracula", tabSize: 4, wrap: true },
+  saveTimer: 0,
+  lintTimer: 0,
+};
+
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+
+function toast(message) {
+  const node = $("#toast");
+  node.textContent = message;
+  node.hidden = false;
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => { node.hidden = true; }, 2200);
+}
+
+function setStatusRight(text) {
+  $("#status-right").textContent = text;
+}
+
+/* ---------------------------------------------------------------- 设置 */
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+    if (saved) Object.assign(app.settings, saved);
+  } catch (err) { /* 忽略 */ }
+}
+
+function saveSettings() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(app.settings));
+}
+
+function applySettings() {
+  Editor.setTheme(app.settings.theme);
+  Editor.setFontSize(app.settings.fontSize);
+  Editor.setTabSize(app.settings.tabSize);
+  Editor.cm.setOption("lineWrapping", !!app.settings.wrap);
+}
+
+/* ---------------------------------------------------------------- 对话框 */
+function closeDialog() {
+  $("#dialog-mask").hidden = true;
+  $("#dialog-ok").onclick = null;
+  $("#dialog-cancel").onclick = null;
+}
+
+function showDialog({ title, bodyHtml, okLabel = "确定", showCancel = true, onOk }) {
+  $("#dialog-title").textContent = title;
+  $("#dialog-body").innerHTML = bodyHtml || "";
+  $("#dialog-mask").hidden = false;
+  $("#dialog-ok").textContent = okLabel;
+  $("#dialog-ok").style.display = "";
+  $("#dialog-cancel").style.display = showCancel ? "" : "none";
+  $("#dialog-ok").onclick = () => {
+    const value = onOk ? onOk($("#dialog-body")) : undefined;
+    if (value !== false) closeDialog();
+  };
+  $("#dialog-cancel").onclick = closeDialog;
+}
+
+function promptDialog(title, defaultValue, onOk) {
+  showDialog({
+    title,
+    bodyHtml: `<input id="dialog-input" value="${escapeHtmlAttr(defaultValue)}" autocomplete="off">`,
+    okLabel: "确定",
+    onOk: () => {
+      const input = $("#dialog-input");
+      if (!input) return;
+      const value = input.value.trim();
+      if (!value) return false;
+      onOk(value);
+    },
+  });
+  const input = $("#dialog-input");
+  if (input) {
+    input.focus();
+    input.select();
+  }
+}
+
+function confirmDialog(title, message, onOk) {
+  showDialog({
+    title,
+    bodyHtml: `<div>${escapeHtml(message)}</div>`,
+    okLabel: "删除",
+    onOk,
+  });
+}
+
+function menuDialog(title, options) {
+  const rows = options.map((item, index) =>
+    `<button class="tool-btn" data-index="${index}" style="width:100%;text-align:left;margin-bottom:6px">${escapeHtml(item.label)}</button>`
+  ).join("");
+  showDialog({ title, bodyHtml: rows, okLabel: "关闭", showCancel: false, onOk: () => null });
+  $$("#dialog-body .tool-btn").forEach((button) => {
+    button.onclick = () => {
+      const item = options[Number(button.dataset.index)];
+      closeDialog();
+      if (item && item.action) item.action();
+    };
+  });
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function escapeHtmlAttr(text) {
+  return escapeHtml(text).replace(/'/g, "&#39;");
+}
+
+/* ---------------------------------------------------------------- 文件树 */
+function currentFolder() {
+  const active = Workspace.state.active;
+  if (!active) return "";
+  const parts = active.split("/");
+  parts.pop();
+  return parts.join("/");
+}
+
+function uniquePath(path) {
+  if (!(path in Workspace.state.files) && !Workspace.state.folders[path]) return path;
+  const dot = path.lastIndexOf(".");
+  const base = dot > 0 ? path.slice(0, dot) : path;
+  const ext = dot > 0 ? path.slice(dot) : "";
+  let index = 2;
+  let candidate = `${base} (${index})${ext}`;
+  while (candidate in Workspace.state.files || Workspace.state.folders[candidate]) {
+    index += 1;
+    candidate = `${base} (${index})${ext}`;
+  }
+  return candidate;
+}
+
+function renderTree() {
+  const host = $("#file-tree");
+  host.innerHTML = "";
+  const walk = (nodes, depth) => {
+    for (const node of nodes) {
+      const row = document.createElement("div");
+      row.className = "tree-row" + (node.path === Workspace.state.active ? " active" : "");
+      row.style.paddingLeft = 8 + depth * 14 + "px";
+      const glyph = document.createElement("span");
+      glyph.className = "glyph";
+      glyph.textContent = node.dir
+        ? (Workspace.state.expanded[node.path] ? "▾" : "▸")
+        : "·";
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = node.name;
+      const actions = document.createElement("span");
+      actions.className = "row-actions";
+      actions.textContent = "⋯";
+      row.append(glyph, name, actions);
+      row.onclick = (event) => {
+        if (event.target === actions) return;
+        if (node.dir) {
+          Workspace.state.expanded[node.path] = !Workspace.state.expanded[node.path];
+          Workspace.save();
+          renderTree();
+        } else {
+          openFile(node.path);
+        }
+      };
+      actions.onclick = (event) => {
+        event.stopPropagation();
+        showRowMenu(node);
+      };
+      host.appendChild(row);
+      if (node.dir && Workspace.state.expanded[node.path]) {
+        walk(node.children, depth + 1);
+      }
+    }
+  };
+  walk(Workspace.tree(""), 0);
+  if (!host.children.length) {
+    host.innerHTML = '<div class="tree-row"><span class="name">（空，点 ＋ 新建）</span></div>';
+  }
+}
+
+function showRowMenu(node) {
+  const folder = currentFolder();
+  const options = [];
+  if (node.dir) {
+    options.push({ label: "在此文件夹新建文件", action: () => createFileIn(node.path) });
+    options.push({ label: "重命名文件夹", action: () => renameFolder(node.path) });
+    options.push({ label: "删除文件夹", action: () => deleteFolder(node.path) });
+  } else {
+    options.push({ label: "打开", action: () => openFile(node.path) });
+    options.push({ label: "重命名", action: () => renameFile(node.path) });
+    options.push({ label: "复制一份", action: () => duplicateFile(node.path) });
+    options.push({ label: "删除", action: () => deleteFile(node.path) });
+  }
+  menuDialog(node.name, options);
+}
+
+function createFileIn(folder) {
+  promptDialog("新建文件", "untitled.py", (name) => {
+    const path = uniquePath(folder ? `${folder}/${name}` : name);
+    Workspace.createFile(path);
+    renderTree();
+    renderTabs();
+    openFile(path);
+  });
+}
+
+function renameFile(path) {
+  promptDialog("重命名", path.split("/").pop(), (name) => {
+    const folder = path.split("/").slice(0, -1).join("/");
+    const target = uniquePath(folder ? `${folder}/${name}` : name);
+    if (Workspace.rename(path, target)) {
+      renderTree();
+      renderTabs();
+      if (Workspace.state.active === target) loadActiveFile();
+    }
+  });
+}
+
+function renameFolder(path) {
+  promptDialog("重命名文件夹", path.split("/").pop(), (name) => {
+    const parent = path.split("/").slice(0, -1).join("/");
+    const target = parent ? `${parent}/${name}` : name;
+    if (target === path) return;
+    const affected = Object.keys(Workspace.state.files).filter(
+      (item) => item === path || item.startsWith(path + "/"));
+    if (affected.length) {
+      for (const oldPath of affected) {
+        const next = target + oldPath.slice(path.length);
+        Workspace.state.files[next] = Workspace.state.files[oldPath];
+        delete Workspace.state.files[oldPath];
+        Workspace.state.tabs = Workspace.state.tabs.map((tab) => (tab === oldPath ? next : tab));
+        if (Workspace.state.active === oldPath) Workspace.state.active = next;
+      }
+      Workspace.state.folders[target] = true;
+      Workspace.ensureFolders();
+      Workspace.save();
+      renderTree();
+      renderTabs();
+      loadActiveFile();
+    }
+  });
+}
+
+function duplicateFile(path) {
+  const copy = path.replace(/(\.[^.\/]+)$/, " (副本)$1");
+  const target = uniquePath(copy);
+  Workspace.createFile(target, Workspace.state.files[path]);
+  renderTree();
+  openFile(target);
+}
+
+function deleteFile(path) {
+  confirmDialog("删除文件", `确定删除 ${path}？`, () => {
+    Workspace.removeFile(path);
+    renderTree();
+    renderTabs();
+    loadActiveFile();
+    toast("已删除 " + path);
+  });
+}
+
+function deleteFolder(path) {
+  confirmDialog("删除文件夹", `确定删除 ${path} 及里面的文件？`, () => {
+    Workspace.removeFolder(path);
+    renderTree();
+    renderTabs();
+    loadActiveFile();
+    toast("已删除 " + path);
+  });
+}
+
+/* ---------------------------------------------------------------- 标签 */
+function renderTabs() {
+  const bar = $("#tab-bar");
+  bar.innerHTML = "";
+  for (const path of Workspace.state.tabs) {
+    const tab = document.createElement("div");
+    tab.className = "tab" + (path === Workspace.state.active ? " active" : "");
+    const name = document.createElement("span");
+    name.textContent = path.split("/").pop();
+    const close = document.createElement("span");
+    close.className = "close";
+    close.textContent = "×";
+    close.onclick = (event) => {
+      event.stopPropagation();
+      Workspace.close(path);
+      renderTabs();
+      renderTree();
+      loadActiveFile();
+    };
+    tab.append(name, close);
+    tab.onclick = () => openFile(path);
+    bar.appendChild(tab);
+  }
+}
+
+function openFile(path) {
+  const content = Workspace.open(path);
+  if (content === null) return;
+  loadActiveFile();
+  renderTabs();
+  renderTree();
+  closeSidebar();
+  Editor.focus();
+}
+
+function loadActiveFile() {
+  const active = Workspace.state.active;
+  $("#status-file").textContent = active || "—";
+  if (!active) {
+    Editor.setText("");
+    return;
+  }
+  Editor.setText(Workspace.state.files[active] || "");
+  setTimeout(() => { Editor.refresh(); scheduleLint(); }, 30);
+}
+
+/* ---------------------------------------------------------------- 诊断/大纲 */
+function scheduleLint() {
+  clearTimeout(app.lintTimer);
+  app.lintTimer = setTimeout(() => refreshProblems(), 450);
+}
+
+function refreshProblems() {
+  if (!app.api) return;
+  const text = Editor.getText();
+  let problems = [];
+  try {
+    problems = app.api.lint(text).toJs({ dict_converter: Object.fromEntries });
+  } catch (err) {
+    problems = [];
+  }
+  app.problems = problems;
+  renderProblems();
+  updateLintStatus();
+  Editor.lint();
+  renderOutline();
+}
+
+function renderProblems() {
+  const list = $("#problems-list");
+  const badge = $("#problem-count");
+  const errorBar = $("#error-bar");
+  list.innerHTML = "";
+  if (!app.problems.length) {
+    list.innerHTML = '<div class="problem-row"><span class="where">—</span><span class="msg">没有发现问题</span></div>';
+    badge.hidden = true;
+    errorBar.hidden = true;
+    return;
+  }
+  badge.hidden = false;
+  badge.textContent = String(app.problems.length);
+  const first = app.problems[0];
+  errorBar.hidden = false;
+  errorBar.textContent = `第 ${first.line} 行：${first.message}`;
+  for (const problem of app.problems) {
+    const row = document.createElement("div");
+    row.className = "problem-row " + (problem.severity === 1 ? "error" : "warning");
+    row.innerHTML = `<span class="where">${problem.line}:${problem.col}</span>
+      <span class="msg">${escapeHtml(problem.message)}</span>`;
+    row.onclick = () => Editor.jump(problem.line, problem.col);
+    list.appendChild(row);
+  }
+}
+
+function updateLintStatus() {
+  const node = $("#status-lint");
+  if (!app.problems.length) {
+    node.textContent = "✓ 无问题";
+    node.className = "ok";
+  } else {
+    const errors = app.problems.filter((item) => item.severity === 1).length;
+    node.textContent = `✕ ${app.problems.length} 个问题（${errors} 错误）`;
+    node.className = "bad";
+  }
+}
+
+function renderOutline() {
+  if (!app.api) return;
+  let symbols = [];
+  try {
+    symbols = app.api.symbols(Editor.getText()).toJs({ dict_converter: Object.fromEntries });
+  } catch (err) {
+    symbols = [];
+  }
+  const list = $("#outline-list");
+  list.innerHTML = "";
+  if (!symbols.length) {
+    list.innerHTML = '<div class="problem-row"><span class="where">—</span><span class="msg">当前文件没有顶层函数或类</span></div>';
+    return;
+  }
+  for (const item of symbols) {
+    const row = document.createElement("div");
+    row.className = "problem-row";
+    row.innerHTML = `<span class="where">${item.line}</span>
+      <span class="msg">${item.kind === "class" ? "▣" : "ƒ"} ${escapeHtml(item.name)}
+      <small style="color:var(--muted)">${escapeHtml(item.detail || "")}</small></span>`;
+    row.onclick = () => Editor.jump(item.line, 1);
+    list.appendChild(row);
+  }
+}
+
+/* ---------------------------------------------------------------- 输出面板 */
+function switchOutTab(name) {
+  $$(".out-tab").forEach((tab) => {
+    if (tab.dataset.tab) tab.classList.toggle("active", tab.dataset.tab === name);
+  });
+  $$(".out-panel").forEach((panel) => panel.classList.remove("active"));
+  const target = document.getElementById("panel-" + name);
+  if (target) target.classList.add("active");
+}
+
+function clearConsole() {
+  $("#console-out").textContent = "";
+  $("#console-err").textContent = "";
+}
+
+/* ---------------------------------------------------------------- 工作区 <-> Python FS */
+function fsMkdir(path) {
+  try { app.pyodide.FS.mkdirTree(path); } catch (err) { /* 已存在 */ }
+}
+
+function fsRemoveTree(path) {
+  const FS = app.pyodide.FS;
+  let entries = [];
+  try { entries = FS.readdir(path); } catch (err) { return; }
+  for (const entry of entries) {
+    if (entry === "." || entry === "..") continue;
+    const full = path + "/" + entry;
+    let stat;
+    try { stat = FS.stat(full); } catch (err) { continue; }
+    if (FS.isDir(stat.mode)) {
+      fsRemoveTree(full);
+      try { FS.rmdir(full); } catch (err) { /* 忽略 */ }
+    } else {
+      try { FS.unlink(full); } catch (err) { /* 忽略 */ }
+    }
+  }
+}
+
+function syncWorkspaceToFS() {
+  fsMkdir("/workspace");
+  fsRemoveTree("/workspace");
+  fsMkdir("/workspace");
+  for (const [path, content] of Object.entries(Workspace.state.files)) {
+    const full = "/workspace/" + path;
+    const folder = full.slice(0, full.lastIndexOf("/"));
+    fsMkdir(folder);
+    app.pyodide.FS.writeFile(full, content, { encoding: "utf8" });
+  }
+}
+
+function installPymini() {
+  return fetch("pymini_files.json", { cache: "no-store" })
+    .then((response) => response.json())
+    .then(async (files) => {
+      fsMkdir("/pymini_src");
+      for (let index = 0; index < files.length; index += 1) {
+        const relative = files[index];
+        const text = await fetchText(relative);
+        const full = "/pymini_src/" + relative;
+        fsMkdir(full.slice(0, full.lastIndexOf("/")));
+        app.pyodide.FS.writeFile(full, text, { encoding: "utf8" });
+        setBoot(`安装 pymini（${index + 1}/${files.length}）`, 55 + (index / files.length) * 30);
+      }
+    });
+}
+
+async function fetchText(url) {
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw new Error(`读取失败 ${url}（HTTP ${response.status}）`);
+  return await response.text();
+}
+
+/* ---------------------------------------------------------------- 运行 */
+function tick() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function pyCall(name, ...args) {
+  const fn = app.api[name];
+  const proxy = fn(...args);
+  const plain = proxy && proxy.toJs ? proxy.toJs({ dict_converter: Object.fromEntries }) : proxy;
+  if (proxy && proxy.destroy) proxy.destroy();
+  return plain;
+}
+
+function updateRunButtons() {
+  $("#btn-run").disabled = app.running || !app.ready;
+  $("#btn-stop").disabled = !app.running;
+}
+
+async function runCurrent() {
+  if (!app.ready) { toast("运行时还没加载完"); return; }
+  if (app.running) return;
+
+  const path = Workspace.state.active || "main.py";
+  const source = Editor.getText();
+  syncWorkspaceToFS();
+
+  let prepared;
+  try {
+    prepared = pyCall("pymini_prepare", source, path);
+  } catch (err) {
+    toast("准备执行失败：" + err);
+    return;
+  }
+  if (prepared && prepared.error) {
+    switchOutTab("problems");
+    toast(`第 ${prepared.error.line} 行有语法错误`);
+    return;
+  }
+
+  app.running = true;
+  app.stopRequested = false;
+  updateRunButtons();
+  switchOutTab("console");
+  clearConsole();
+  setStatusRight("运行中…");
+  const started = performance.now();
+  let chunk = null;
+
+  try {
+    for (let index = 0; index < prepared.count; index += 1) {
+      if (app.stopRequested) break;
+      chunk = pyCall("pymini_step");
+      $("#console-out").textContent = chunk.out;
+      $("#console-err").textContent = chunk.err;
+      if (chunk.done || chunk.code !== 0) break;
+      await tick();
+    }
+    const final = chunk && chunk.done ? chunk : pyCall("pymini_finish");
+    $("#console-out").textContent = final.out;
+    $("#console-err").textContent = final.err;
+    if (!final.out && !final.err) {
+      $("#console-out").textContent = "（没有输出）";
+    }
+    const ms = Math.round(performance.now() - started);
+    if (app.stopRequested) {
+      setStatusRight(`已停止 · ${ms} ms`);
+      toast("已停止");
+    } else if (final.code === 0) {
+      setStatusRight(`完成 · ${ms} ms`);
+    } else {
+      setStatusRight(`退出码 ${final.code} · ${ms} ms`);
+      switchOutTab("problems");
+    }
+  } catch (err) {
+    $("#console-err").textContent = String(err && err.stack ? err.stack : err);
+    setStatusRight("运行异常");
+  } finally {
+    app.running = false;
+    app.stopRequested = false;
+    updateRunButtons();
+    refreshProblems();
+  }
+}
+
+function stopRun() {
+  if (!app.running) return;
+  app.stopRequested = true;
+  setStatusRight("正在停止…");
+}
+
+/* ---------------------------------------------------------------- 导入导出 */
+const pendingFiles = new Map();
+
+function bridgeId() {
+  return `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+}
+
+window.pyminiFileResult = function (id, name, content) {
+  const item = pendingFiles.get(id);
+  if (!item) return;
+  pendingFiles.delete(id);
+  if (content === null || content === undefined) item.reject(new Error("取消"));
+  else item.resolve({ name: name || "imported.py", content });
+};
+
+window.pyminiSaveResult = function (id, ok) {
+  const item = pendingFiles.get(id);
+  if (!item) return;
+  pendingFiles.delete(id);
+  if (ok) item.resolve(true);
+  else item.reject(new Error("取消"));
+};
+
+function androidOpenFile() {
+  return new Promise((resolve, reject) => {
+    const id = bridgeId();
+    pendingFiles.set(id, { resolve, reject });
+    if (window.Android && window.Android.openTextFile) {
+      Android.openTextFile(id);
+    } else {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".py,.txt,.json,.md,text/*";
+      input.onchange = () => {
+        const file = input.files && input.files[0];
+        if (!file) { pendingFiles.delete(id); reject(new Error("取消")); return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          pendingFiles.delete(id);
+          resolve({ name: file.name, content: String(reader.result) });
+        };
+        reader.readAsText(file);
+      };
+      input.click();
+    }
+  });
+}
+
+function androidSaveFile(name, content) {
+  return new Promise((resolve, reject) => {
+    const id = bridgeId();
+    pendingFiles.set(id, { resolve, reject });
+    if (window.Android && window.Android.saveTextFile) {
+      Android.saveTextFile(id, name, content);
+    } else {
+      const blob = new Blob([content], { type: "text/x-python;charset=utf-8" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      link.click();
+      pendingFiles.delete(id);
+      resolve(true);
+    }
+  });
+}
+
+async function importFile() {
+  try {
+    const picked = await androidOpenFile();
+    const folder = currentFolder();
+    const target = uniquePath(folder ? `${folder}/${picked.name}` : picked.name);
+    Workspace.createFile(target, picked.content);
+    renderTree();
+    renderTabs();
+    openFile(target);
+    toast("已导入 " + target);
+  } catch (err) {
+    if (String(err.message) !== "取消") toast("导入失败：" + err.message);
+  }
+}
+
+async function exportActive() {
+  const path = Workspace.state.active;
+  if (!path) { toast("没有打开的文件"); return; }
+  try {
+    await androidSaveFile(path.split("/").pop(), Workspace.state.files[path] || "");
+    toast("已导出");
+  } catch (err) {
+    if (String(err.message) !== "取消") toast("导出失败：" + err.message);
+  }
+}
+
+/* ---------------------------------------------------------------- 启动 */
+function setBoot(text, progress) {
+  $("#boot-text").textContent = text;
+  if (progress !== undefined) $("#bar").style.width = Math.min(100, Math.max(6, progress)) + "%";
+}
+
+function hideBoot() {
+  $("#boot").classList.add("hidden");
+}
+
+function showBootError(err) {
+  $("#boot-error").textContent = String(err && err.stack ? err.stack : err);
+  $("#boot-retry").style.display = "";
+  setStatusRight("启动失败");
+}
+
+async function boot() {
+  try {
+    app.ready = false;
+    setBoot("加载 Python 运行时（完全离线）…", 8);
+    window.pymini_should_stop = () => app.stopRequested;
+    app.pyodide = await loadPyodide({ indexURL: "pyodide/" });
+    setBoot("安装 pymini…", 55);
+    await installPymini();
+    setBoot("初始化解释器…", 92);
+    await app.pyodide.runPythonAsync(await fetchText("runner.py"));
+    app.api = {
+      prepare: app.pyodide.globals.get("pymini_prepare"),
+      step: app.pyodide.globals.get("pymini_step"),
+      finish: app.pyodide.globals.get("pymini_finish"),
+      lint: app.pyodide.globals.get("pymini_lint"),
+      complete: app.pyodide.globals.get("pymini_complete"),
+      symbols: app.pyodide.globals.get("pymini_symbols"),
+    };
+    app.ready = true;
+    $("#runtime-badge").textContent = "CPython " + app.pyodide.version;
+    hideBoot();
+    updateRunButtons();
+    Editor.init(app.api, {
+      run: runCurrent,
+      save: () => toast("代码已自动保存"),
+      change: (text) => {
+        Workspace.setContent(Workspace.state.active, text);
+        clearTimeout(app.saveTimer);
+        app.saveTimer = setTimeout(() => Workspace.save(), 400);
+        scheduleLint();
+      },
+      cursor: (cursor) => {
+        $("#status-cursor").textContent = `Ln ${cursor.line + 1}, Col ${cursor.ch + 1}`;
+      },
+    });
+    applySettings();
+    loadActiveFile();
+    renderTree();
+    renderTabs();
+    refreshProblems();
+    setStatusRight("就绪，点「运行」执行当前文件");
+  } catch (err) {
+    showBootError(err);
+  }
+}
+
+function bindEvents() {
+  $("#btn-run").onclick = runCurrent;
+  $("#btn-stop").onclick = stopRun;
+  $("#btn-save").onclick = () => {
+    Workspace.save();
+    toast("已保存到本机");
+  };
+  $("#btn-new").onclick = () => createFileIn(currentFolder());
+  $("#btn-newfile").onclick = () => createFileIn(currentFolder());
+  $("#btn-newfolder").onclick = () => {
+    promptDialog("新建文件夹", "newfolder", (name) => {
+      const folder = currentFolder();
+      Workspace.createFolder(uniquePath(folder ? `${folder}/${name}` : name));
+      Workspace.save();
+      renderTree();
+    });
+  };
+  $("#btn-refresh").onclick = () => {
+    renderTree();
+    renderTabs();
+    toast("已刷新");
+  };
+  $("#btn-menu").onclick = openSidebar;
+  $("#scrim").onclick = closeSidebar;
+  $("#btn-import").onclick = importFile;
+  $("#btn-export").onclick = exportActive;
+  $("#btn-clear").onclick = clearConsole;
+  $("#boot-retry").onclick = () => {
+    $("#boot-error").textContent = "";
+    $("#boot-retry").style.display = "none";
+    boot();
+  };
+  $$(".out-tab[data-tab]").forEach((tab) => {
+    tab.onclick = () => switchOutTab(tab.dataset.tab);
+  });
+  $("#btn-more").onclick = () => {
+    menuDialog("更多", [
+      { label: "设置", action: openSettings },
+      { label: "关于 pymini", action: openAbout },
+      { label: "运行当前文件", action: runCurrent },
+      { label: "导入文件…", action: importFile },
+    ]);
+  };
+  window.addEventListener("resize", () => Editor.refresh && Editor.refresh());
+}
+
+function openSettings() {
+  const options = [12, 13, 13.5, 14, 15, 16, 18, 20];
+  const themes = [
+    ["dracula", "Dracula（暗）"],
+    ["material-darker", "Material Dark"],
+    ["default", "浅色"],
+  ];
+  const body = `
+    <label>字号</label>
+    <select id="set-font">${options.map((size) =>
+      `<option value="${size}" ${Number(app.settings.fontSize) === size ? "selected" : ""}>${size}px</option>`).join("")}</select>
+    <label>主题</label>
+    <select id="set-theme">${themes.map(([value, label]) =>
+      `<option value="${value}" ${app.settings.theme === value ? "selected" : ""}>${label}</option>`).join("")}</select>
+    <label>缩进</label>
+    <select id="set-tab">${[2, 4, 8].map((size) =>
+      `<option value="${size}" ${Number(app.settings.tabSize) === size ? "selected" : ""}>${size} 空格</option>`).join("")}</select>
+  `;
+  showDialog({
+    title: "设置",
+    bodyHtml: body,
+    onOk: () => {
+      app.settings.fontSize = parseFloat($("#set-font").value);
+      app.settings.theme = $("#set-theme").value;
+      app.settings.tabSize = parseInt($("#set-tab").value, 10);
+      saveSettings();
+      applySettings();
+      toast("设置已应用");
+    },
+  });
+}
+
+function openAbout() {
+  showDialog({
+    title: "关于 pymini",
+    bodyHtml: `<div>pymini 安卓 IDE</div>
+      <div style="color:var(--muted);font-size:12px;margin-top:8px">
+      自研 Python 解释器（词法/语法/字节码/虚拟机），运行在 Pyodide（CPython ${app.pyodide ? app.pyodide.version : "?"}）上。<br>
+      GitHub: github.com/qqdnnb/pymini</div>`,
+    okLabel: "好",
+    showCancel: false,
+  });
+}
+
+function openSidebar() {
+  $("#sidebar").classList.add("open");
+  $("#scrim").hidden = false;
+}
+
+function closeSidebar() {
+  $("#sidebar").classList.remove("open");
+  $("#scrim").hidden = true;
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  loadSettings();
+  Workspace.load();
+  bindEvents();
+  boot();
+});

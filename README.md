@@ -53,26 +53,34 @@ pymini -c "print(1 + 2)"
 
 ## 安卓 App（APK）
 
-也可以直接下载构建好的安装包：
-[Releases · pymini-android.apk](https://github.com/qqdnnb/pymini/releases/download/v0.4.0-android/pymini-android.apk)。
+下载安装包：<https://github.com/qqdnnb/pymini/releases/download/v0.5.0-android/pymini-android.apk>
 
-仓库里放的是 App 源码，不存二进制；自己构建：
+App 是一个离线的移动 IDE：
+
+- **资源管理器**：多文件/文件夹，新建、重命名、复制、删除；`导入/导出` 走系统文件选择器
+- **多标签编辑**：自动保存到本机，重启恢复上次打开的文件
+- **编辑器**：CodeMirror 语法高亮、行号、括号匹配与自动闭合、代码折叠、当前行高亮、
+  `Tab` 补全（变量/函数/类/关键字，`对象.` 后补属性）、`Ctrl-Space` 手动触发
+- **实时诊断**：语法错误直接标在行号槽，问题面板可点击跳转；状态栏显示问题数
+- **大纲**：列出顶层函数/类，点击跳转
+- **运行**：分步执行，控制台实时输出，可中途「停止」；语法错误给出精确行列
+- **设置**：字号、主题（Dracula / Material Dark / 浅色）、缩进宽度
+- 运行环境是内置的 CPython（Pyodide/WebAssembly）+ pymini 源码，**完全离线**；
+  还能 `import` Pyodide 里已加载的宿主模块（如 `statistics`）
+
+自己构建（仓库不存二进制与第三方运行时）：
 
 ```bash
 cd android
-./fetch_assets.sh      # 下载 Pyodide（CPython/WASM）与 CodeMirror，约 14 MB
+./fetch_assets.sh      # 下载 Pyodide、CodeMirror、JetBrains Mono（约 15 MB）
 ./build.sh             # 生成 android/pymini-android.apk（约 6 MB）
 ```
 
 依赖：JDK 17+、Android SDK（platform 23 + build-tools 29）、`r8` jar
 （默认找 `/root/.tools/android/r8-8.5.35.jar`，可用 `R8_JAR=` 指定）。
 
-安装：把 `android/pymini-android.apk` 传到手机点开安装（需允许"未知来源"），或 `adb install`。
-App 里是 CodeMirror 编辑器 + 运行按钮 + 输出面板：语法高亮、Ctrl+Enter 运行、代码自动保存。
-
-说明：Python 运行时是 CPython 的 WebAssembly 版本（Pyodide），完全离线；
-需要系统 WebView 支持 WASM（Android 8+ 且 WebView 较新）。沙箱里没有手机文件系统，
-`open()` 写的是内存文件系统；没有多线程与子进程。
+已知限制：脚本在主线程分步执行，单条超长循环（`while True:` 一行写完）仍可能卡住，
+「停止」只保证在语句边界生效；沙箱里 `open()` 是内存文件系统；没有 pip/第三方包管理。
 
 ## 编辑器集成（LSP）
 

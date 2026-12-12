@@ -131,14 +131,23 @@
 
 ## 9. 安卓 App
 
-`android/` 是一个免 Gradle 的 APK 工程（aapt2 + javac + d8 + apksigner）：
+`android/` 是免 Gradle 的 APK 工程（aapt2 + javac + d8 + apksigner），结构：
 
-- Java 壳只做一件事：把 `assets/` 用 `https://appassets.pymini.local/` 提供给 WebView
-  （避免 `file://` 的同源限制，Pyodide 才能 fetch wasm）。
-- 前端：CodeMirror（Python 模式、语法高亮）+ 运行按钮 + 输出面板，代码存在 localStorage。
-- Python：Pyodide（CPython 3.12 的 WebAssembly 构建，离线）；pymini 源码在构建时复制进
-  `assets/pymini/`，启动时写入 Pyodide 虚拟文件系统并由 `runner.py` 调用 `pymini.cli.run_source`。
-- 限制：没有手机文件系统（`open()` 是内存盘）、没有多线程/子进程、需要 WebView 支持 WASM。
+| 部分 | 说明 |
+|---|---|
+| `MainActivity.java` | WebView + assets 拦截（`https://appassets.pymini.local`）+ 系统文件选择/保存的 JS 桥 |
+| `assets/index.html` | IDE 布局：工具栏、资源管理器、标签页、编辑器、控制台/问题/大纲、状态栏 |
+| `assets/js/workspace.js` | 文件/文件夹/标签模型，localStorage 持久化 |
+| `assets/js/editor.js` | CodeMirror：补全（`pymini.introspect.complete`）、诊断（`pymini_lint`）、主题/字号 |
+| `assets/js/app.js` | 启动、分步运行/停止、导入导出、设置、对话框 |
+| `assets/runner.py` | 在 Pyodide 里：`pymini_prepare/step/finish`、`pymini_lint/complete/symbols` |
+| `pymini/introspect.py` | 静态补全、语法诊断、文档符号（编辑器共用，也被 LSP 之外的工具复用） |
+
+运行机制：每条**顶层语句**编译成一段字节码，JS 循环调用 `pymini_step`，每次让出事件循环，
+所以控制台能实时刷新、界面不卡死；VM 里每 2048 条指令查一次 `pymini_should_stop()`，
+在语句执行中途也能中断（前提是 JS 能跑到——单条超长循环仍会占住主线程）。
+
+限制：`open()` 是 Pyodide 的内存文件系统；没有多线程/子进程/pip；需要 WebView 支持 WASM。
 
 ## 10. 测试
 

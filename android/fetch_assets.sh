@@ -33,8 +33,29 @@ PY
 mkdir -p "$TMP/cm" && tar xzf "$TMP/codemirror.tgz" -C "$TMP/cm" --strip-components=1
 mkdir -p "$ASSETS/codemirror/theme"
 cp "$TMP/cm/lib/codemirror.js" "$TMP/cm/lib/codemirror.css" "$ASSETS/codemirror/"
-cp "$TMP/cm/theme/dracula.css" "$ASSETS/codemirror/theme/"
+cp "$TMP/cm/theme/dracula.css" "$TMP/cm/theme/material-darker.css" "$ASSETS/codemirror/theme/"
 cp "$TMP/cm/mode/python/python.js" "$ASSETS/codemirror/mode/python.js"
-cp "$TMP/cm/addon/edit/matchbrackets.js" "$ASSETS/codemirror/codemirror_matchbrackets.js"
-cp "$TMP/cm/addon/edit/closebrackets.js" "$ASSETS/codemirror/codemirror_closebrackets.js"
+for addon in edit/matchbrackets edit/closebrackets selection/active-line \
+             fold/foldcode fold/foldgutter lint/lint hint/show-hint; do
+  base=$(basename "$addon")
+  cp "$TMP/cm/addon/$addon.js" "$ASSETS/codemirror/cm_$base.js"
+done
+for css in fold/foldgutter lint/lint hint/show-hint; do
+  base=$(basename "$css")
+  cp "$TMP/cm/addon/$css.css" "$ASSETS/codemirror/cm_$base.css"
+done
+echo "下载 JetBrains Mono 字体"
+python3 - "$TMP/font.tgz" <<'PY2'
+import sys, urllib.request
+url = "https://registry.npmmirror.com/@fontsource/jetbrains-mono/-/jetbrains-mono-5.0.20.tgz"
+req = urllib.request.Request(url, headers={"User-Agent": "pymini-android"})
+with urllib.request.urlopen(req, timeout=300) as resp, open(sys.argv[1], "wb") as handle:
+    handle.write(resp.read())
+PY2
+mkdir -p "$TMP/font" "$ASSETS/fonts"
+tar xzf "$TMP/font.tgz" -C "$TMP/font" --strip-components=1
+for f in "$TMP/font/files/jetbrains-mono-latin-400-normal.woff2" \
+         "$TMP/font/files/jetbrains-mono-latin-700-normal.woff2"; do
+  [ -f "$f" ] && cp "$f" "$ASSETS/fonts/"
+done
 echo "OK"

@@ -1,29 +1,167 @@
-"""在 Pyodide 里执行一段 pymini 代码，并把 stdout/stderr 收回来。"""
+"""pymini 在 Pyodide 里的执行器：分步运行、诊断、补全、符号。
 
+分步执行的好处：多语句脚本运行时界面不会一次卡死，而且「停止」能生效
+（长循环这类单条语句仍然无法打断，和多数 WebView IDE 一样）。
+"""
+
+import io
 import sys
 
 if "/pymini_src" not in sys.path:
     sys.path.insert(0, "/pymini_src")
+if "/workspace" not in sys.path:
+    sys.path.insert(0, "/workspace")
 
-import io
+from pymini import compiler, introspect, lexer, nodes, parser  # noqa: E402
+from pymini.errors import PyError  # noqa: E402
+from pymini.vm import VM  # noqa: E402
 
-from pymini import cli
-from pymini.vm import VM
+try:
+    import js  # Pyodide 注入的 JS 桥
+
+    def _should_stop():
+        try:
+            return bool(js.pymini_should_stop())
+        except Exception:
+            return False
+except Exception:  # 在普通 CPython / Node 里跑时没有 js 模块
+    js = None
+
+    def _should_stop():
+        return False
 
 
-def pymini_run(source, filename="<编辑器>"):
+STATE = {
+    "active": False,
+    "vm": None,
+    "codes": [],
+    "index": 0,
+    "out": None,
+    "err": None,
+    "code": 0,
+}
+
+
+def _public(result):
+    out = STATE["out"]
+    err = STATE["err"]
+    return {
+        "done": STATE["index"] >= len(STATE["codes"]) or not STATE["active"],
+        "code": STATE["code"],
+        "out": out.getvalue() if out is not None else "",
+        "err": err.getvalue() if err is not None else "",
+        "count": len(STATE["codes"]),
+        "index": STATE["index"],
+    }
+
+
+def pymini_prepare(source, filename="<editor>"):
+    """解析并编译成「每条顶层语句一段字节码」，返回总段数。"""
+    _restore_streams()
+    try:
+        tokens = lexer.tokenize(source, filename)
+        module = parser.parse(tokens, filename, source)
+    except PyError as err:
+        return {"error": {"message": "%s: %s" % (err.kind, err.msg),
+                          "line": err.line or 1, "col": err.col or 1}}
+
     machine = VM()
+    machine.poll = _should_stop if js is not None else None
     out = io.StringIO()
     err = io.StringIO()
     machine.stdout = out
     machine.stderr = err
-    old_out, old_err = sys.stdout, sys.stderr
-    sys.stdout, sys.stderr = out, err
+    codes = []
+    for stmt in module.body:
+        codes.append(compiler.Compiler(filename).compile_module(
+            nodes.Module([stmt], filename)))
+    STATE.update(active=True, vm=machine, codes=codes, index=0,
+                 out=out, err=err, code=0)
+    _swap_streams(out, err)
+    return {"count": len(codes), "error": None}
+
+
+def pymini_step():
+    """执行下一条顶层语句；返回累计输出与是否结束。"""
+    if not STATE["active"]:
+        return {"done": True, "code": 0, "out": "", "err": "", "count": 0, "index": 0}
+    if STATE["index"] >= len(STATE["codes"]):
+        return _public({})
+    machine = STATE["vm"]
+    code = STATE["codes"][STATE["index"]]
     try:
-        code = cli.run_source(source, filename, machine)
-    except BaseException as exc:  # 解释器自身出问题也要能把信息显示出来
-        err.write("%s: %s\n" % (type(exc).__name__, exc))
-        code = 1
-    finally:
-        sys.stdout, sys.stderr = old_out, old_err
-    return {"code": code, "out": out.getvalue(), "err": err.getvalue()}
+        machine.run(code, "")
+    except PyError as error:
+        STATE["err"].write(error.render() + "\n")
+        STATE["code"] = 1
+        STATE["index"] = len(STATE["codes"])
+        return _public({})
+    except KeyboardInterrupt:
+        STATE["err"].write("KeyboardInterrupt: 已停止\n")
+        STATE["code"] = 130
+        STATE["index"] = len(STATE["codes"])
+        return _public({})
+    except Exception as error:  # 解释器自身出问题也要能看见
+        STATE["err"].write("%s: %s\n" % (type(error).__name__, error))
+        STATE["code"] = 1
+        STATE["index"] = len(STATE["codes"])
+        return _public({})
+    STATE["index"] += 1
+    return _public({})
+
+
+def pymini_finish():
+    result = _public({})
+    result["done"] = True
+    STATE["active"] = False
+    _restore_streams()
+    return result
+
+
+def pymini_run(source, filename="<editor>"):
+    """一次性跑完（测试与非分步场景用）。"""
+    prepared = pymini_prepare(source, filename)
+    if prepared.get("error"):
+        return {"done": True, "code": 1, "out": "",
+                "err": "%s\n" % prepared["error"]["message"], "count": 0, "index": 0}
+    while True:
+        chunk = pymini_step()
+        if chunk["done"]:
+            break
+    return pymini_finish()
+
+
+def pymini_lint(source):
+    return introspect.lint(source)
+
+
+def pymini_complete(source, offset):
+    return introspect.complete(source, offset)
+
+
+def pymini_symbols(source):
+    return introspect.symbols(source)
+
+
+def pymini_version():
+    return getattr(sys, "version", "?")
+
+
+# ---------------------------------------------------------------- 流重定向
+_SAVED = {"out": None, "err": None}
+
+
+def _swap_streams(out, err):
+    if _SAVED["out"] is None:
+        _SAVED["out"] = sys.stdout
+        _SAVED["err"] = sys.stderr
+    sys.stdout = out
+    sys.stderr = err
+
+
+def _restore_streams():
+    if _SAVED["out"] is not None:
+        sys.stdout = _SAVED["out"]
+        sys.stderr = _SAVED["err"]
+        _SAVED["out"] = None
+        _SAVED["err"] = None

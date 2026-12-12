@@ -1,36 +1,53 @@
 package dev.pymini.app;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.res.AssetManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
-import java.io.ByteArrayInputStream;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * pymini 安卓壳：一个 WebView 里跑 Pyodide（CPython/WASM）+ CodeMirror 编辑器。
+ * pymini 安卓 IDE：WebView 里跑 Pyodide（CPython/WASM）+ 我们的 pymini 解释器。
  *
- * 资源通过 https://appassets.pymini.local/ 这个假域名提供，这样页面的 fetch/XHR
- * 不会因为 file:// 同源限制而失败（Pyodide 需要 fetch wasm 和 stdlib）。
+ * 这个 Activity 只做三件事：
+ * 1. 用 https://appassets.pymini.local 把 assets 提供给 WebView（file:// 下 fetch 不了 wasm）
+ * 2. 通过 JS 接口提供系统文件选择/保存（导入导出）
+ * 3. 收集 console 日志，方便排查
  */
 public class MainActivity extends Activity {
-    private static final String HOST = "appassets.pymini.local";
     private static final String TAG = "pymini";
+    private static final String HOST = "appassets.pymini.local";
+    private static final int REQ_OPEN = 1001;
+    private static final int REQ_SAVE = 1002;
+
     private WebView web;
+    private String pendingOpenId;
+    private String pendingSaveId;
+    private String pendingSaveContent;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,7 +62,10 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setTextZoom(100);
+        settings.setSupportZoom(false);
 
+        WebView.setWebContentsDebuggingEnabled(true);
+        web.addJavascriptInterface(new Bridge(), "Android");
         web.setWebViewClient(new AssetClient());
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -66,6 +86,149 @@ public class MainActivity extends Activity {
         super.onBackPressed();
     }
 
+    // ------------------------------------------------------------ 文件导入导出
+    private class Bridge {
+        @JavascriptInterface
+        public void openTextFile(String id) {
+            pendingOpenId = id;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            try {
+                startActivityForResult(intent, REQ_OPEN);
+            } catch (Exception err) {
+                callJs("pyminiFileResult", pendingOpenId, null, null);
+            }
+        }
+
+        @JavascriptInterface
+        public void saveTextFile(String id, String name, String content) {
+            pendingSaveId = id;
+            pendingSaveContent = content == null ? "" : content;
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("text/x-python");
+            intent.putExtra(Intent.EXTRA_TITLE, name == null ? "untitled.py" : name);
+            try {
+                startActivityForResult(intent, REQ_SAVE);
+            } catch (Exception err) {
+                callJs("pyminiSaveResult", pendingSaveId, "false");
+            }
+        }
+
+        @JavascriptInterface
+        public void toast(String message) {
+            runOnUiThread(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_OPEN) {
+            String id = pendingOpenId;
+            pendingOpenId = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Uri uri = data.getData();
+                try {
+                    String content = readText(uri);
+                    String name = displayName(uri);
+                    callJs("pyminiFileResult", id, name, content);
+                } catch (Exception err) {
+                    Log.w(TAG, "读取文件失败", err);
+                    callJs("pyminiFileResult", id, null, null);
+                    toast("读取文件失败：" + err.getMessage());
+                }
+            } else {
+                callJs("pyminiFileResult", id, null, null);
+            }
+            return;
+        }
+        if (requestCode == REQ_SAVE) {
+            String id = pendingSaveId;
+            String content = pendingSaveContent;
+            pendingSaveId = null;
+            pendingSaveContent = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                try {
+                    writeText(data.getData(), content);
+                    callJs("pyminiSaveResult", id, "true");
+                    toast("已保存到文件");
+                } catch (Exception err) {
+                    Log.w(TAG, "写入文件失败", err);
+                    callJs("pyminiSaveResult", id, "false");
+                    toast("保存失败：" + err.getMessage());
+                }
+            } else {
+                callJs("pyminiSaveResult", id, "false");
+            }
+        }
+    }
+
+    private String readText(Uri uri) throws IOException {
+        try (InputStream stream = getContentResolver().openInputStream(uri)) {
+            if (stream == null) {
+                throw new IOException("无法打开文件");
+            }
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int count;
+            while ((count = stream.read(chunk)) > 0) {
+                buffer.write(chunk, 0, count);
+            }
+            String text = buffer.toString(StandardCharsets.UTF_8.name());
+            if (text.startsWith("\ufeff")) {
+                text = text.substring(1);
+            }
+            return text;
+        }
+    }
+
+    private void writeText(Uri uri, String content) throws IOException {
+        try (OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
+            if (stream == null) {
+                throw new IOException("无法写入文件");
+            }
+            stream.write(content.getBytes(StandardCharsets.UTF_8));
+            stream.flush();
+        }
+    }
+
+    private String displayName(Uri uri) {
+        String name = "imported.py";
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) {
+                    name = cursor.getString(index);
+                }
+            }
+        } catch (Exception ignored) {
+            // 用默认名字
+        }
+        return name;
+    }
+
+    private void toast(String message) {
+        runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
+    }
+
+    private void callJs(String function, String id, String name, String content) {
+        final String script = "window." + function + "("
+                + JSONObject.quote(id == null ? "" : id) + ", "
+                + (name == null ? "null" : JSONObject.quote(name)) + ", "
+                + (content == null ? "null" : JSONObject.quote(content)) + ")";
+        runOnUiThread(() -> web.evaluateJavascript(script, null));
+    }
+
+    private void callJs(String function, String id, String value) {
+        final String script = "window." + function + "("
+                + JSONObject.quote(id == null ? "" : id) + ", "
+                + ("true".equals(value) ? "true" : "false") + ")";
+        runOnUiThread(() -> web.evaluateJavascript(script, null));
+    }
+
+    // ------------------------------------------------------------ 资产拦截
     private class AssetClient extends WebViewClient {
         private final Map<String, String> mime = new HashMap<>();
 
@@ -79,6 +242,7 @@ public class MainActivity extends Activity {
             mime.put("py", "text/x-python; charset=utf-8");
             mime.put("txt", "text/plain; charset=utf-8");
             mime.put("map", "application/json");
+            mime.put("ttf", "font/ttf");
         }
 
         @Override
@@ -109,7 +273,7 @@ public class MainActivity extends Activity {
             } catch (IOException err) {
                 Log.w(TAG, "missing asset: " + path);
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", headers,
-                        new ByteArrayInputStream(("missing: " + path)
+                        new java.io.ByteArrayInputStream(("missing: " + path)
                                 .getBytes(StandardCharsets.UTF_8)));
             }
         }
