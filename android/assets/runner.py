@@ -72,9 +72,13 @@ def pymini_prepare(source, filename="<editor>"):
     machine.stdout = out
     machine.stderr = err
     codes = []
-    for stmt in module.body:
-        codes.append(compiler.Compiler(filename).compile_module(
-            nodes.Module([stmt], filename)))
+    try:
+        for stmt in module.body:
+            codes.append(compiler.Compiler(filename).compile_module(
+                nodes.Module([stmt], filename)))
+    except PyError as err:
+        return {"error": {"message": "%s: %s" % (err.kind, err.msg),
+                          "line": err.line or 1, "col": err.col or 1}}
     STATE.update(active=True, vm=machine, codes=codes, index=0,
                  out=out, err=err, code=0)
     _swap_streams(out, err)
