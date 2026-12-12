@@ -53,7 +53,10 @@ pymini -c "print(1 + 2)"
 
 ## 安卓 App（APK）
 
-仓库里放的是 App 源码，不存二进制；构建方式：
+也可以直接下载构建好的安装包：
+[Releases · pymini-android.apk](https://github.com/qqdnnb/pymini/releases/download/v0.4.0-android/pymini-android.apk)。
+
+仓库里放的是 App 源码，不存二进制；自己构建：
 
 ```bash
 cd android
