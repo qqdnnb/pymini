@@ -14,6 +14,15 @@ from .errors import PySyntaxError, UnsupportedFeature
 from .parser import COMPARE_NAMES
 
 
+def _docstring(body):
+    """取函数/类体的第一句文档字符串；没有就返回 None。"""
+    if body and isinstance(body[0], nodes.ExprStmt):
+        value = body[0].value
+        if isinstance(value, nodes.Constant) and isinstance(value.value, str):
+            return value.value
+    return None
+
+
 class Compiler:
     def __init__(self, filename="<string>", name="<module>", return_last_expr=False):
         self.filename = filename
@@ -307,6 +316,10 @@ class Compiler:
     def compile_class(self, s):
         line = s.line
         body = Compiler(self.filename, s.name)
+        doc = _docstring(s.body)
+        if doc is not None:
+            body.code.emit("LOAD_CONST", body.code.add_const(doc), line)
+            body.code.emit("STORE_NAME", "__doc__", line)
         body.compile_block(s.body)
         body.code.emit("RETURN_LOCALS", line=line)
         for base in s.bases:
@@ -523,6 +536,9 @@ class Compiler:
 
         sub = Compiler(self.filename, s.name)
         sub.in_function = True
+        doc = _docstring(s.body)
+        if doc is not None:
+            sub.code.doc = doc
         sub.compile_block(s.body)
         sub.code.emit("RETURN_CONST", sub.code.add_const(None), s.line)
         sub.code.is_generator = sub.saw_yield

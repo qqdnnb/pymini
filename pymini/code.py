@@ -24,6 +24,7 @@ class Code:
         self.instrs = []
         self.consts = []
         self.is_generator = False
+        self.doc = None
 
     # ------------------------------------------------------------ 生成
     def add_const(self, value):

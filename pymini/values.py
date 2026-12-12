@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from . import hints
 from .errors import PyError, PyRuntimeError
 
 MISSING = object()
@@ -405,8 +406,12 @@ def get_attr(vm, obj, name):
         getter = obj.cls.lookup("__getattr__")
         if getter is not MISSING:
             return vm.invoke(bind_attr(vm, obj, getter), [name])
-        raise PyRuntimeError(f"'{obj.cls.name}' object has no attribute '{name}'",
-                             kind="AttributeError")
+        candidates = set(obj.dict)
+        for cls in obj.cls.mro:
+            candidates |= set(cls.attrs)
+        raise PyRuntimeError(
+            hints.with_hint(f"'{obj.cls.name}' object has no attribute '{name}'", name, candidates),
+            kind="AttributeError")
 
     if isinstance(obj, PySuper):
         if isinstance(obj.instance, PyInstance):
@@ -430,21 +435,31 @@ def get_attr(vm, obj, name):
     if isinstance(obj, PyClass):
         value = obj.lookup(name)
         if value is MISSING:
-            raise PyRuntimeError(f"type object '{obj.name}' has no attribute '{name}'",
-                                 kind="AttributeError")
+            candidates = set()
+            for cls in obj.mro:
+                candidates |= set(cls.attrs)
+            raise PyRuntimeError(
+                hints.with_hint(f"type object '{obj.name}' has no attribute '{name}'",
+                                name, candidates), kind="AttributeError")
         return bind_attr(vm, obj, value)
 
     if isinstance(obj, PyModule):
         if name in obj.dict:
             return obj.dict[name]
-        raise PyRuntimeError(f"module '{obj.name}' has no attribute '{name}'",
-                             kind="AttributeError")
+        raise PyRuntimeError(
+            hints.with_hint(f"module '{obj.name}' has no attribute '{name}'",
+                            name, obj.dict), kind="AttributeError")
 
     try:
         return getattr(obj, name)
     except AttributeError:
-        raise PyRuntimeError(f"'{typename(obj)}' object has no attribute '{name}'",
-                             kind="AttributeError") from None
+        try:
+            candidates = dir(obj)
+        except Exception:
+            candidates = []
+        raise PyRuntimeError(
+            hints.with_hint(f"'{typename(obj)}' object has no attribute '{name}'",
+                            name, candidates), kind="AttributeError") from None
     except Exception as exc:
         raise PyRuntimeError(f"{type(exc).__name__}: {exc}", kind=type(exc).__name__) from None
 

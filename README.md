@@ -13,6 +13,7 @@
 ./pm examples/primes_sieve.py     # 跑脚本
 ./pm                              # 交互界面（Ctrl-D 或 exit() 退出）
 ./pm -m itertools                 # 像脚本一样跑一个模块
+./pm --highlight 文件.py --color  # 语法高亮预览
 ./pm test                         # 一键自检：单元测试 + 与 python3 的对照测试
 ```
 
@@ -35,7 +36,10 @@
 - 标准库：`sys` `math` `os`（含 `os.path`）`time` `random` `json` `re` `collections` `string`；
   `itertools`、`functools` 是用 pymini 自己写的
 - 文件：`open()` 文本模式，`read/readline/readlines/write/writelines/seek/tell/close`、`with`、逐行遍历
-- 交互界面：表达式显示 repr、`_` 记住上次结果、报错不退出、多行输入
+- 交互界面：表达式显示 repr、`_` 记住上次结果、报错不退出、多行输入、
+  **Tab 补全**（名字、属性）、历史记录（`~/.pymini_history`）、彩色提示符
+- 开发体验：**语法高亮**（`./pm --highlight`）、**智能提示**（`Did you mean: 'print'?`）、
+  `help()` 中文说明（内建、类、函数、模块、关键字）
 
 ## 已知差异（有意保留的简化）
 
@@ -64,7 +68,11 @@ pymini/
   builtins_.py        内建函数
   files.py            open() 的文件对象
   importlib_.py       模块导入与宿主标准库适配
-  repl.py             交互界面
+  repl.py             交互界面（Tab 补全、历史、彩色提示符）
+  highlight.py        语法高亮（ANSI）
+  complete.py         补全候选（名字/属性）
+  hints.py            "Did you mean" 智能提示
+  help_.py            help() 的说明文本
   cli.py              命令行
   stdlib/             用 pymini 自己写的库（itertools、functools）
 tests/                单元测试 + 与 CPython 的差分测试
@@ -78,6 +86,8 @@ docs/                  SPEC（详细覆盖面）、ROADMAP（进度与差异）
 ./pm test                 # 全部测试
 python3 -m unittest discover -s tests
 ```
+
+开发者体验部分（高亮/补全/提示/help）另有 `tests/test_dx.py` 覆盖。
 
 测试里有两类关键检查：
 

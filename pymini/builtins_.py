@@ -221,6 +221,12 @@ def _filter(vm, func, iterable):
             yield item
 
 
+def _help(vm, target=None):
+    from .help_ import help_text
+
+    vm.stdout.write(help_text(vm, target) + "\n")
+
+
 def _print(vm, *args, sep=" ", end="\n", file=None):
     target = file if file is not None else vm.stdout
     target.write(sep.join(values.str_value(vm, a) for a in args) + end)
@@ -293,6 +299,7 @@ VM_BUILTINS = {
     "map": _map, "filter": _filter, "print": _print, "str": _str, "repr": _repr,
     "type": _type, "object": _object, "super": _super, "getattr": _getattr,
     "setattr": _setattr, "hasattr": _hasattr, "delattr": _delattr,
+    "help": _help,
 }
 
 SIMPLE_BUILTINS = {

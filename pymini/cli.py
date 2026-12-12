@@ -25,6 +25,7 @@ USAGE = """用法: ./pm [选项] [文件.py 参数...]
   ./pm demo.py
   ./pm -m itertools
   ./pm test
+  ./pm --highlight 文件.py    把源码着色后打印（加 --color 强制彩色）
 """
 
 
@@ -90,6 +91,24 @@ def main(argv=None):
         interpreter = VM()
         interpreter.argv = ["-c"] + argv[2:]
         return run_source(argv[1], "<string>", interpreter)
+
+    if first == "--highlight":
+        from .highlight import highlight
+
+        path = argv[1] if len(argv) > 1 else "-"
+        try:
+            text = sys.stdin.read() if path == "-" else _read_file(path)
+        except OSError as exc:
+            sys.stderr.write(f"./pm: 打不开文件 {path}: {exc.strerror}\n")
+            return 2
+        if "--color" in argv:
+            force = True
+        elif "--no-color" in argv:
+            force = False
+        else:
+            force = None
+        sys.stdout.write(highlight(text, color=force))
+        return 0
 
     if first == "test":
         return _run_self_tests()

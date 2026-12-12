@@ -21,6 +21,13 @@
 - 42 项自检全绿（`./pm test`）：8 个功能节点测试 + 汇总差分（200+ 片段）+ 示例端到端
 - 详细覆盖面与差异见 [SPEC.md](SPEC.md)，项目说明见 [README.md](../README.md)
 
+## v0.2 开发者体验
+
+- 语法高亮：`./pm --highlight 文件.py --color`（`pymini/highlight.py`）
+- REPL Tab 补全 + 历史记录 + 彩色提示符（`pymini/complete.py`、`repl.py`）
+- 智能提示：`NameError`/`AttributeError` 追加 `Did you mean: '...'?`（`pymini/hints.py`）
+- `help()` 中文说明，支持内建、类、函数（含文档字符串）、模块、关键字（`pymini/help_.py`）
+
 ## 现在能跑
 
 ```bash

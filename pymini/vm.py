@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from . import values
+from . import hints, values
 from .errors import PyError, PyRuntimeError, line_of
 from .values import (
     MISSING, PyBoundSelf, PyClass, PyFunction, PyGenerator, PyInstance, PyMethod,
@@ -240,8 +240,10 @@ class VM:
                         elif arg in self.builtins:
                             stack.append(self.builtins[arg])
                         else:
-                            raise PyRuntimeError(f"name '{arg}' is not defined",
-                                                 kind="NameError")
+                            candidates = list(frame.locals) + list(frame.globals) + list(self.builtins)
+                            raise PyRuntimeError(
+                                hints.with_hint(f"name '{arg}' is not defined", arg, candidates),
+                                kind="NameError")
                     frame.pc += 1
                 elif op == "LOAD_GLOBAL":
                     if arg in frame.globals:
@@ -249,7 +251,10 @@ class VM:
                     elif arg in self.builtins:
                         stack.append(self.builtins[arg])
                     else:
-                        raise PyRuntimeError(f"name '{arg}' is not defined", kind="NameError")
+                        candidates = list(frame.globals) + list(self.builtins)
+                        raise PyRuntimeError(
+                            hints.with_hint(f"name '{arg}' is not defined", arg, candidates),
+                            kind="NameError")
                     frame.pc += 1
                 elif op == "STORE_NAME":
                     frame.locals[arg] = stack.pop()

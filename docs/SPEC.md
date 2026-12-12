@@ -112,7 +112,21 @@
 10. 标准库只覆盖常用子集；部分模块是宿主能力适配而不是自研。
 11. 不做 `.pyc`、字节码兼容、C 扩展、真实多线程与 GIL 语义。
 
-## 8. 测试
+## 8. 开发者体验
+
+| 功能 | 入口 | 说明 |
+|---|---|---|
+| 语法高亮 | `./pm --highlight FILE [--color|--no-color]`、`pymini.highlight.highlight()` | 独立扫描源码（不依赖语法树），关键字/内建/字符串/数字/注释/装饰器着色；遵守 `NO_COLOR` |
+| Tab 补全 | REPL 里按 Tab | 名字补全（全局 + 内建 + 关键字），`对象.` 后补全属性；取候选时不执行用户代码 |
+| 历史记录 | REPL 自动读写 `~/.pymini_history` | 需要宿主 `readline`；没有就静默降级 |
+| 智能提示 | 报错信息 | `NameError`/`AttributeError` 用 `difflib` 找最像的名字，追加 `Did you mean: '...'?`（阈值 0.6） |
+| `help()` | `help(对象)`、`help("关键字")` | 内建函数签名与中文说明、类的基类/方法列表、函数签名与文档字符串、模块导出名、关键字用法 |
+| 文档字符串 | `def f(): """说明"""` / `class C: """说明"""` | 第一句字符串会被记录，`help()` 能显示 |
+
+限制：补全只按前缀匹配、不猜参数；高亮不感知语义（例如不会区分同名变量）；`help` 的说明是手写的，
+不是从源码 extract 出来的完整文档。
+
+## 9. 测试
 
 ```bash
 ./pm test
@@ -122,3 +136,4 @@ python3 -m unittest discover -s tests
 - `tests/test_node1.py` … `test_node8.py`：按功能节点组织的差分测试（同时跑 pymini 与 CPython）。
 - `tests/test_conformance.py`：把上述片段汇总再跑一遍，并补充 40+ 段边界写法。
 - `tests/test_examples.py`：`examples/` 下 20+ 个脚本逐个和 `python3` 比 stdout/stderr/退出码。
+- `tests/test_dx.py`：语法高亮、补全、智能提示、`help()`、`--highlight` 的测试。

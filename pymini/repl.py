@@ -7,9 +7,11 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
-from . import __version__, compiler, lexer, parser, values
+from . import __version__, compiler, highlight, lexer, parser, values
+from .complete import complete
 from .errors import PyError
 from .vm import VM
 
@@ -73,6 +75,54 @@ class Repl:
         self.vm.stdout = self.stdout
         self.vm.stderr = self.stderr
         self.vm.globals["_"] = None
+        self._matches = []
+        self._readline = None
+        self._history_path = None
+        if self.interactive:
+            self._setup_readline()
+
+    # ------------------------------------------------------------ 补全/历史
+    def _setup_readline(self):
+        try:
+            import readline
+        except Exception:
+            return
+        self._readline = readline
+        readline.set_completer(self._completer)
+        readline.parse_and_bind("tab: complete")
+        readline.set_completer_delims(" \t\n`~!@#$%^&*()-=+[{]}\\|;:'\",<>/?")
+        self._history_path = os.path.expanduser("~/.pymini_history")
+        try:
+            readline.read_history_file(self._history_path)
+        except OSError:
+            pass
+
+    def _completer(self, text, state):
+        if state == 0:
+            try:
+                line = self._readline.get_line_buffer()
+                begin = self._readline.get_begidx()
+                self._matches = complete(self.vm, line[:begin] + text)
+            except Exception:
+                self._matches = []
+        if state < len(self._matches):
+            return self._matches[state]
+        return None
+
+    def _save_history(self):
+        if self._readline is None or not self._history_path:
+            return
+        try:
+            self._readline.write_history_file(self._history_path)
+        except OSError:
+            pass
+
+    def _prompt(self, continuation):
+        plain = "... " if continuation else ">>> "
+        if not self.interactive or not highlight.use_color():
+            return plain
+        color = "\033[32m"
+        return "\001" + color + "\002" + plain + "\001\033[0m\002"
 
     # ------------------------------------------------------------ 输出
     def write(self, text):
@@ -117,7 +167,7 @@ class Repl:
         buffer = []
         while True:
             if self.interactive:
-                self.write("... " if buffer else ">>> ")
+                self.write(self._prompt(bool(buffer)))
             try:
                 line = self.stdin.readline()
             except KeyboardInterrupt:
@@ -131,6 +181,7 @@ class Repl:
                     self.execute_once("".join(buffer))
                 if self.interactive:
                     self.write("\n")
+                self._save_history()
                 return 0
 
             buffer.append(line)
@@ -145,6 +196,7 @@ class Repl:
             if status == "incomplete":
                 continue
             if isinstance(status, tuple) and status[0] == "exit":
+                self._save_history()
                 return status[1]
             buffer = []
 
