@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pymini</title>
+<link rel="stylesheet" href="codemirror/codemirror.css">
+<link rel="stylesheet" href="codemirror/theme/dracula.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="title">pymini <small id="version"></small></div>
+  <div class="actions">
+    <select id="examples" aria-label="示例"></select>
+    <button id="run" class="primary">运行</button>
+    <button id="clear">清空</button>
+  </div>
+</header>
+
+<main>
+  <section class="pane editor-pane">
+    <textarea id="code" spellcheck="false"></textarea>
+  </section>
+  <section class="pane output-pane">
+    <div class="pane-title">输出 <span id="timing"></span></div>
+    <pre id="stdout" class="stdout"></pre>
+    <pre id="stderr" class="stderr"></pre>
+  </section>
+</main>
+
+<footer>
+  <span id="status">正在启动…</span>
+  <span class="hint">Ctrl+Enter 运行 · 代码自动保存</span>
+</footer>
+
+<div id="boot" class="boot">
+  <div class="boot-card">
+    <div class="boot-title">pymini</div>
+    <div class="boot-text" id="boot-text">正在加载 Python 运行时（离线，首次约几秒）…</div>
+    <div class="bar"><div class="bar-fill" id="bar"></div></div>
+  </div>
+</div>
+
+<script src="codemirror/codemirror.js"></script>
+<script src="codemirror/codemirror_matchbrackets.js"></script>
+<script src="codemirror/codemirror_closebrackets.js"></script>
+<script src="codemirror/mode/python.js"></script>
+<script src="pyodide/pyodide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

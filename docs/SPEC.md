@@ -129,7 +129,18 @@
 不是从源码 extract 出来的完整文档；LSP 只做单文件全量同步，诊断只有语法错误（没有类型检查与未定义名分析），
 补全不解析 `对象.` 后面的真实类型。
 
-## 9. 测试
+## 9. 安卓 App
+
+`android/` 是一个免 Gradle 的 APK 工程（aapt2 + javac + d8 + apksigner）：
+
+- Java 壳只做一件事：把 `assets/` 用 `https://appassets.pymini.local/` 提供给 WebView
+  （避免 `file://` 的同源限制，Pyodide 才能 fetch wasm）。
+- 前端：CodeMirror（Python 模式、语法高亮）+ 运行按钮 + 输出面板，代码存在 localStorage。
+- Python：Pyodide（CPython 3.12 的 WebAssembly 构建，离线）；pymini 源码在构建时复制进
+  `assets/pymini/`，启动时写入 Pyodide 虚拟文件系统并由 `runner.py` 调用 `pymini.cli.run_source`。
+- 限制：没有手机文件系统（`open()` 是内存盘）、没有多线程/子进程、需要 WebView 支持 WASM。
+
+## 10. 测试
 
 ```bash
 ./pm test

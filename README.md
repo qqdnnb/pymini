@@ -51,6 +51,26 @@ pymini -c "print(1 + 2)"
   `help()` 中文说明（内建、类、函数、模块、关键字）、**字节码反汇编**（`./pm --dis`）
 - 编辑器集成：内置 **LSP**（`./pm lsp`），支持语法诊断、补全、悬停、文档符号
 
+## 安卓 App（APK）
+
+仓库里放的是 App 源码，不存二进制；构建方式：
+
+```bash
+cd android
+./fetch_assets.sh      # 下载 Pyodide（CPython/WASM）与 CodeMirror，约 14 MB
+./build.sh             # 生成 android/pymini-android.apk（约 6 MB）
+```
+
+依赖：JDK 17+、Android SDK（platform 23 + build-tools 29）、`r8` jar
+（默认找 `/root/.tools/android/r8-8.5.35.jar`，可用 `R8_JAR=` 指定）。
+
+安装：把 `android/pymini-android.apk` 传到手机点开安装（需允许"未知来源"），或 `adb install`。
+App 里是 CodeMirror 编辑器 + 运行按钮 + 输出面板：语法高亮、Ctrl+Enter 运行、代码自动保存。
+
+说明：Python 运行时是 CPython 的 WebAssembly 版本（Pyodide），完全离线；
+需要系统 WebView 支持 WASM（Android 8+ 且 WebView 较新）。沙箱里没有手机文件系统，
+`open()` 写的是内存文件系统；没有多线程与子进程。
+
 ## 编辑器集成（LSP）
 
 `./pm lsp` 用 stdin/stdout 讲 JSON-RPC，支持：
@@ -115,6 +135,7 @@ pymini/
 tests/                单元测试 + 与 CPython 的差分测试
 examples/             示例脚本（每个都和 python3 输出逐字对照）
 docs/                  SPEC（详细覆盖面）、ROADMAP（进度与差异）
+android/               安卓 App（Java 壳 + WebView + Pyodide，免 Gradle 构建）
 ```
 
 ## 自检
