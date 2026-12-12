@@ -133,6 +133,14 @@ VS Code / Emacs 用任意通用 LSP 客户端，把启动命令配成 `pm lsp` �
 APK 用仓库内固定的 `android/pymini-release.keystore`（口令 `android`）签名，与前几个版本一致，
 可直接覆盖升级；该密钥仅用于侧载，正式上架请改用你自己的密钥。Release 附 `SHA256SUMS`。
 
+## 界面
+
+![界面示意图](docs/screenshots/overview.svg)
+
+> 示意图（非真机截图）；真机截图可用 `tools/screenshot.sh` 一键抓取。
+
+完整交付清单（35 项、状态与证据）：[docs/STATUS.md](docs/STATUS.md)。
+
 ## 已知差异（有意保留的简化）
 
 - 不做：C 扩展、真正多线程、`.pyc`；`asyncio` 没有事件循环（协程顺序执行）；metaclass 是简化版（不要求继承 `type`）

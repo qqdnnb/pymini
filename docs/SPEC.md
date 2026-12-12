@@ -188,3 +188,6 @@ python3 -m unittest discover -s tests
 - `tests/test_lsp.py`：LSP 的 initialize、诊断、补全、悬停、文档符号、变更推送测试。
 - `tests/test_corpus.py`：`tests/corpus/` 下 12 个真实小程序与 `python3` 逐字对照。
 - `tests/test_js.py`：用 node 在无浏览器环境里测试前端工作区模型（没有 node 时跳过）。
+
+一键 CI：`./tools/ci.sh`（可加 `BUILD_APK=1`、`BENCH=1`）。GitHub Actions 工作流文件在
+`.github/workflows/tests.yml`，但推送需要令牌具备 `workflow` 权限（当前令牌没有，接口返回 404）。
