@@ -1027,6 +1027,8 @@ function bindEvents() {
   });
   $("#btn-more").onclick = () => {
     menuDialog("更多", [
+      { label: "多光标：Alt+点击添加", action: () => toast("按住 Alt 点击可加光标，Esc 清除") },
+      { label: "清除多光标", action: () => Editor.clearMultiCursors() },
       { label: "搜索 / 替换", action: () => Editor.cm.execCommand("find") },
       { label: "格式化当前文件", action: formatActive },
       { label: "插入代码片段", action: openSnippets },

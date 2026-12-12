@@ -67,6 +67,9 @@ SNIPPETS = [
     'x = 5\nprint(f"{x=}")',
     'print(f"{ "内嵌" + "串" }")' if False else 'print(f"{[1, 2][0]}")',
     'print(f"结果 {len([1, 2, 3])} 个")',
+    # f-string 动态宽度
+    'width = 8\nprint(f"[{3.14159:>{width}.2f}]")',
+    'w = 6\nname = "ab"\nprint(f"[{name:^{w}}]", f"{1+1:0{w}d}")',
     # 解包展开
     'xs = [1, 2]\nprint([*xs, 3], [0, *xs])',
     'print({**{"a": 1}, "b": 2})',

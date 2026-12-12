@@ -53,7 +53,7 @@ pymini -c "print(1 + 2)"
 
 ## 安卓 App（APK）
 
-下载安装包：<https://github.com/qqdnnb/pymini/releases/download/v0.5.0-android/pymini-android.apk>
+下载安装包：<https://github.com/qqdnnb/pymini/releases/download/v0.8.0-android/pymini-android.apk>
 
 App 是一个离线的移动 IDE：
 
@@ -63,7 +63,8 @@ App 是一个离线的移动 IDE：
   `Tab` 补全（变量/函数/类/关键字、`对象.` 属性、代码片段）、`Ctrl-Space` 手动触发
 - **搜索替换**：`Ctrl-F` 查找、`Ctrl-H` 替换、`Ctrl-G` 下一个
 - **参数提示**：输入 `(` 时浮窗显示函数签名（自定义函数与内建都有）
-- **跳转定义**：`Ctrl/Alt + 点击` 名字跳到定义处
+- **跳转定义**：`Ctrl + 点击` 名字跳到定义处
+- **多光标**：`Alt + 点击` 加光标（同步输入/删除），`Esc` 清除
 - **格式化**：更多菜单 → 格式化当前文件（去行尾空白、tab 转空格、压缩连续空行）
 - **动效**：输入字符弹出、删除字符"划掉"、跳转行闪烁、按钮涟漪与回弹、
   对话框/Toast/抽屉/标签弹簧动画、触感反馈，并尊重系统"减少动态效果"

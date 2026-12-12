@@ -107,6 +107,7 @@ class Try:
 class Raise:
     value: object
     line: int = 0
+    cause: object = None
 
 
 @dataclass

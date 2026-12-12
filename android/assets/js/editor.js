@@ -16,6 +16,7 @@ const Editor = {
   ready: false,
   silent: false,
   sigTimer: 0,
+  multi: { offsets: [], syncing: false },
 
   init(api, callbacks) {
     this.api = api;
@@ -87,7 +88,11 @@ const Editor = {
         "Ctrl-H": "replace",
         "Ctrl-Space": (cm) => cm.showHint({ hint: CodeMirror.hint.python }),
         "Ctrl-G": "findNext",
-        "Esc": (cm) => { this.hideSignature(); cm.getWrapperElement().focus(); },
+        "Esc": (cm) => {
+          this.hideSignature();
+          this.clearMultiCursors();
+          cm.getWrapperElement().focus();
+        },
       },
     });
 
@@ -99,6 +104,7 @@ const Editor = {
     });
 
     this.cm.on("cursorActivity", () => {
+      this.renderMultiCursors();
       this.scheduleSignature(this.cm);
       if (this.callbacks.cursor) this.callbacks.cursor(this.cm.getCursor());
     });
@@ -111,12 +117,31 @@ const Editor = {
     });
 
     this.cm.on("mousedown", (cm, event) => {
-      if (!(event.ctrlKey || event.metaKey || event.altKey)) return;
-      event.preventDefault();
-      const pos = cm.coordsChar({ left: event.clientX, top: event.clientY });
-      const word = cm.getWordAt(pos).string;
-      if (!word) return;
-      this.jumpToDefinition(word);
+      const altClick = event.altKey;
+      const ctrlClick = (event.ctrlKey || event.metaKey) && !event.altKey;
+      if (altClick) {
+        event.preventDefault();
+        const pos = cm.coordsChar({ left: event.clientX, top: event.clientY });
+        this.addMultiCursor(pos);
+        return;
+      }
+      if (ctrlClick) {
+        event.preventDefault();
+        const pos = cm.coordsChar({ left: event.clientX, top: event.clientY });
+        const word = cm.getWordAt(pos).string;
+        if (word) this.jumpToDefinition(word);
+        return;
+      }
+    });
+
+    this.cm.on("changes", (cm, changes) => {
+      if (this.multi.syncing) return;
+      for (const change of changes) {
+        const origin = change.origin || "";
+        if (!(origin.indexOf("+input") === 0 || origin.indexOf("+delete") === 0)) continue;
+        if (!this.multi.offsets.length) continue;
+        this.replicateChange(change);
+      }
     });
 
     this.cm.on("blur", () => this.hideSignature());
@@ -218,7 +243,89 @@ const Editor = {
     if (this.callbacks.definition) this.callbacks.definition(word, line);
   },
 
+  /* -------------------------------------------------------------- 多光标 */
+  addMultiCursor(pos) {
+    const offset = this.cm.indexFromPos(pos);
+    if (this.multi.offsets.includes(offset)) return;
+    this.multi.offsets.push(offset);
+    this.multi.offsets.sort((a, b) => a - b);
+    this.renderMultiCursors();
+    FX.haptic(8);
+    if (window.toast) toast(`多光标：${this.multi.offsets.length + 1} 个（Esc 清除）`);
+  },
+
+  clearMultiCursors(silent) {
+    if (!this.multi.offsets.length) return;
+    this.multi.offsets = [];
+    this.renderMultiCursors();
+    if (!silent && window.toast) toast("已清除多光标");
+  },
+
+  renderMultiCursors() {
+    const layer = document.getElementById("cursor-layer");
+    if (!layer) return;
+    layer.innerHTML = "";
+    const height = this.cm.defaultTextHeight ? this.cm.defaultTextHeight() : 18;
+    for (const offset of this.multi.offsets) {
+      const pos = this.cm.posFromIndex(offset);
+      let coords;
+      try {
+        coords = this.cm.charCoords(pos, "local");
+      } catch (err) {
+        continue;
+      }
+      const caret = document.createElement("i");
+      caret.className = "extra-caret";
+      caret.style.left = coords.left + "px";
+      caret.style.top = coords.top + "px";
+      caret.style.height = Math.max(height - 2, 10) + "px";
+      layer.appendChild(caret);
+    }
+  },
+
+  replicateChange(change) {
+    const cm = this.cm;
+    const inserted = change.text.join("\n");
+    const removed = change.removed.join("\n");
+    const insertedLen = inserted.length;
+    const removedLen = removed.length;
+    if (!insertedLen && !removedLen) return;
+    const baseFrom = cm.indexFromPos(change.from);
+    const baseTo = cm.indexFromPos(change.to);
+    const delta = insertedLen - removedLen;
+    const adjusted = this.multi.offsets.map((offset) => {
+      if (offset >= baseTo) return offset + delta;
+      if (offset > baseFrom) return baseTo + insertedLen;
+      return offset;
+    });
+
+    const targets = adjusted.map((offset, index) => ({ offset, index }))
+      .sort((a, b) => b.offset - a.offset);
+    const next = adjusted.slice();
+    const self = this;
+    cm.operation(() => {
+      self.multi.syncing = true;
+      try {
+        for (const target of targets) {
+          let from = target.offset;
+          let to = target.offset;
+          if (removedLen > 0) {
+            from = Math.max(0, target.offset - removedLen);
+            to = target.offset;
+          }
+          cm.replaceRange(inserted, cm.posFromIndex(from), cm.posFromIndex(to), "+multi");
+          next[target.index] = from + insertedLen;
+        }
+      } finally {
+        self.multi.syncing = false;
+      }
+    });
+    this.multi.offsets = next.sort((a, b) => a - b);
+    this.renderMultiCursors();
+  },
+
   setText(text) {
+    this.clearMultiCursors(true);
     this.silent = true;
     const cursor = this.cm.getCursor();
     this.cm.setValue(text);

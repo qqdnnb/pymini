@@ -504,8 +504,51 @@ class Parser:
             else:
                 _, expr_text, conversion, spec, expr_line = part
                 expr = self.parse_fragment(expr_text, expr_line)
-                values.append(nodes.FormattedValue(expr, conversion, spec, expr_line))
+                spec_node = None
+                if spec is not None:
+                    if "{" in spec and "}" in spec:
+                        spec_node = self.build_spec(spec, expr_line)
+                    else:
+                        spec_node = nodes.Constant(spec, expr_line)
+                values.append(nodes.FormattedValue(expr, conversion, spec_node, expr_line))
         return nodes.JoinedStr(values, tok.line)
+
+    def build_spec(self, text, line):
+        """解析格式说明符，支持 f"{x:>{width}}" 这种嵌套 {}。"""
+        values = []
+        buffer = []
+        index = 0
+        length = len(text)
+        while index < length:
+            ch = text[index]
+            if ch == "{":
+                if buffer:
+                    values.append(nodes.Constant("".join(buffer), line))
+                    buffer = []
+                depth = 0
+                start = index + 1
+                cursor = index
+                while cursor < length:
+                    if text[cursor] == "{":
+                        depth += 1
+                    elif text[cursor] == "}":
+                        depth -= 1
+                        if depth == 0:
+                            break
+                    cursor += 1
+                inner = text[start:cursor]
+                if inner.strip():
+                    values.append(nodes.FormattedValue(
+                        self.parse_fragment(inner, line), None, None, line))
+                index = cursor + 1
+                continue
+            buffer.append(ch)
+            index += 1
+        if buffer:
+            values.append(nodes.Constant("".join(buffer), line))
+        if len(values) == 1 and isinstance(values[0], nodes.Constant):
+            return values[0]
+        return nodes.JoinedStr(values, line)
 
     def parse_fragment(self, text, line):
         """把 f-string 里的一段表达式文本解析成语法树。"""
@@ -650,10 +693,12 @@ class Parser:
                 self.advance()
             return nodes.Raise(None, tok.line)
         value = self.parse_expression()
+        cause = None
         if self.at_kw("from"):
-            self.unsupported(self.peek(), "raise ... from ...", 5)
+            self.advance()
+            cause = self.parse_expression()
         self._end_of_line()
-        return nodes.Raise(value, tok.line)
+        return nodes.Raise(value, tok.line, cause)
 
     def parse_assert(self):
         tok = self.advance()  # assert

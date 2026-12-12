@@ -103,9 +103,9 @@
 1. `async`/`await`、事件循环、`match/case`、`__slots__` 实际生效、元类定制。
 2. `b"bytes"` 字面量、`bytearray`、`memoryview`。
 3. 生成器 `send()`/`throw()`/`close()`；`yield from` 的值固定为 `None`。
-4. f-string 的格式说明符不能再嵌套 `{}`。
-5. `raise ... from ...`、异常 `__context__`/`__cause__`、`except*`。
-6. `with` 体内 `return` 不触发 `__exit__`。
+4. f-string 支持动态宽度（`f"{x:>{w}}"`），更复杂的嵌套说明符仍有限。
+5. `except*`（异常组）未实现；`raise ... from`、`__cause__`/`__context__` 已支持。
+6. `with` 体内 `return`/`break` 会触发 `__exit__`（已对齐）。
 7. 回溯缺少 CPython 新版的 `^^^^` 标记。
 8. 类体里定义的临时变量对方法可见。
 9. 链式比较的所有比较数都会被求值（不短路）。

@@ -510,15 +510,28 @@ class VM:
                     from .errors import PyRaised
                     raise PyRaised(instance)
                 elif op == "RAISE":
+                    from .errors import PyRaised
+
                     if arg is None:
                         instance = frame.current_exc
                         if instance is None:
                             raise PyRuntimeError("No active exception to reraise",
                                                  kind="RuntimeError")
+                        raise PyRaised(instance)
+                    if arg == "cause":
+                        value = stack.pop()
+                        cause_value = stack.pop()
+                        instance = self._normalize_exception(value)
+                        if cause_value is None:
+                            instance.dict["__cause__"] = None
+                            instance.dict["__suppress_context__"] = True
+                        else:
+                            instance.dict["__cause__"] = self._normalize_exception(cause_value)
                     else:
-                        instance = stack.pop()
-                        instance = self._normalize_exception(instance)
-                    from .errors import PyRaised
+                        instance = self._normalize_exception(stack.pop())
+                        previous = frame.current_exc
+                        if previous is not None and previous is not instance:
+                            instance.dict.setdefault("__context__", previous)
                     raise PyRaised(instance)
                 elif op == "CALL_EXIT":
                     instance = stack.pop()
@@ -551,6 +564,10 @@ class VM:
                 elif op == "SET_UPDATE":
                     items = stack.pop()
                     stack[-1].update(items)
+                    frame.pc += 1
+                elif op == "FORMAT_VALUE_DYN":
+                    spec = stack.pop()
+                    stack.append(values.format_value(self, stack.pop(), arg, spec))
                     frame.pc += 1
                 elif op == "FORMAT_VALUE":
                     conversion, spec_index = arg

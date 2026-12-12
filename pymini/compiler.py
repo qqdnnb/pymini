@@ -103,6 +103,10 @@ class Compiler:
         elif isinstance(s, nodes.Raise):
             if s.value is None:
                 self.code.emit("RAISE", None, line)
+            elif getattr(s, "cause", None) is not None:
+                self.expr(s.cause)
+                self.expr(s.value)
+                self.code.emit("RAISE", "cause", line)
             else:
                 self.expr(s.value)
                 self.code.emit("RAISE", "value", line)
@@ -349,7 +353,10 @@ class Compiler:
             self.code.emit("POP_TOP", line=line)
 
         setup = self.code.emit("SETUP_FINALLY", None, line)
+        entry = {"kind": "with"}
+        self.finally_stack.append(entry)
         self._compile_with_items(items, body, index + 1, line)
+        self.finally_stack.pop()
         self.code.emit("POP_BLOCK", line=line)
         for _ in range(3):
             self.code.emit("LOAD_CONST", self.code.add_const(None), line)
@@ -372,8 +379,16 @@ class Compiler:
 
     def run_finals(self, line):
         for entry in reversed(self.finally_stack):
-            self.code.emit("POP_BLOCK", line=line)
-            self.compile_finally_body(entry, line)
+            if entry.get("kind") == "with":
+                # with 块要退出时补调 __exit__(None, None, None)
+                self.code.emit("POP_BLOCK", line=line)
+                for _ in range(3):
+                    self.code.emit("LOAD_CONST", self.code.add_const(None), line)
+                self.code.emit("CALL", (3, None), line)
+                self.code.emit("POP_TOP", line=line)  # exit 的返回值
+            else:
+                self.code.emit("POP_BLOCK", line=line)
+                self.compile_finally_body(entry, line)
 
     def compile_lambda(self, e):
         line = e.line
@@ -465,7 +480,7 @@ class Compiler:
         entry = None
         finally_setup = None
         if has_finally:
-            entry = {"body": s.finalbody}
+            entry = {"kind": "finally", "body": s.finalbody}
             finally_setup = self.code.emit("SETUP_FINALLY", None, line)
             self.finally_stack.append(entry)
 
@@ -589,10 +604,14 @@ class Compiler:
                         self.code.emit("LOAD_CONST", self.code.add_const(part.value), line)
                     else:
                         self.expr(part.value)
-                        spec_index = None
-                        if part.spec is not None:
-                            spec_index = self.code.add_const(part.spec)
-                        self.code.emit("FORMAT_VALUE", (part.conversion, spec_index), line)
+                        if isinstance(part.spec, nodes.Constant):
+                            spec_index = self.code.add_const(part.spec.value)
+                            self.code.emit("FORMAT_VALUE", (part.conversion, spec_index), line)
+                        elif part.spec is not None:
+                            self.expr(part.spec)
+                            self.code.emit("FORMAT_VALUE_DYN", part.conversion, line)
+                        else:
+                            self.code.emit("FORMAT_VALUE", (part.conversion, None), line)
                     if index:
                         self.code.emit("BINOP", "add", line)
         elif isinstance(e, nodes.Lambda):

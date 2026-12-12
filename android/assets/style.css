@@ -246,6 +246,13 @@ body { display: flex; flex-direction: column; }
 /* ---------------------------------------------------------------- 编辑器 */
 #editor-host { flex: 1; min-height: 0; position: relative; }
 .fx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.cursor-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.extra-caret {
+  position: absolute; width: 2px; height: 1.5em; border-radius: 1px;
+  background: var(--ok); box-shadow: 0 0 8px rgba(94, 224, 160, 0.75);
+  animation: caret-pulse 1.1s ease-in-out infinite;
+}
+@keyframes caret-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 
 .CodeMirror {
   height: 100% !important; background: transparent !important;

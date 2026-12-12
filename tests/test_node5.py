@@ -66,6 +66,12 @@ SNIPPETS = [
     'class C:\n    def __enter__(self):\n        return self\n    def __exit__(self, t, v, tb):\n        print("swallow")\n        return True\nwith C():\n    raise ValueError("x")\nprint("after")',
     'class C:\n    def __enter__(self):\n        return self\n    def __exit__(self, t, v, tb):\n        print("not swallow")\n        return False\ntry:\n    with C():\n        raise ValueError("x")\nexcept ValueError as e:\n    print("caught", e)',
     'class A:\n    def __enter__(self):\n        print("A enter")\n    def __exit__(self, *a):\n        print("A exit")\nclass B:\n    def __enter__(self):\n        print("B enter")\n    def __exit__(self, *a):\n        print("B exit")\nwith A(), B():\n    print("body")',
+    # 异常链：raise ... from
+    'try:\n    try:\n        raise ValueError("inner")\n    except ValueError as err:\n        raise RuntimeError("outer") from err\nexcept RuntimeError as err:\n    print("cause:", err.__cause__)',
+    'def f():\n    try:\n        raise ValueError("inner")\n    except ValueError as err:\n        raise KeyError("outer")\ntry:\n    f()\nexcept KeyError as err:\n    print("context:", err.__context__)',
+    # with 内 return / break 也要调 __exit__
+    'class C:\n    def __enter__(self):\n        print("enter")\n        return self\n    def __exit__(self, t, v, tb):\n        print("exit", t is None)\n        return False\n\ndef f():\n    with C():\n        return "ret"\nprint(f())',
+    'class C:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        print("exit")\n        return False\nfor i in range(2):\n    with C():\n        if i == 1:\n            break\nprint("done")',
     # 异常作为值传递
     'errs = [ValueError("a"), KeyError("b")]\nfor e in errs:\n    print(e)',
 ]
