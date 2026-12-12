@@ -26,6 +26,8 @@ USAGE = """用法: ./pm [选项] [文件.py 参数...]
   ./pm -m itertools
   ./pm test
   ./pm --highlight 文件.py    把源码着色后打印（加 --color 强制彩色）
+  ./pm lsp                    启动 LSP 服务（给编辑器用，stdin/stdout 通信）
+  ./pm --dis 文件.py          反汇编：看看编译出来的字节码
 """
 
 
@@ -49,6 +51,38 @@ def run_source(source, filename="<string>", interpreter=None):
     except KeyboardInterrupt:
         sys.stderr.write("KeyboardInterrupt\n")
         return 130
+
+
+def _disassemble(path):
+    from .code import Code
+
+    try:
+        source = sys.stdin.read() if path == "-" else _read_file(path)
+    except OSError as exc:
+        sys.stderr.write(f"./pm: 打不开文件 {path}: {exc.strerror}\n")
+        return 2
+    try:
+        tokens = lexer.tokenize(source, path)
+        module = parser.parse(tokens, path, source)
+        code = compiler.Compiler(path).compile_module(module)
+    except PyError as err:
+        sys.stderr.write(err.render() + "\n")
+        return 1
+
+    def dump(item, indent=0):
+        prefix = "    " * indent
+        print(prefix + f"== {item.name} ({item.filename}) ==")
+        for line in item.dis().splitlines():
+            print(prefix + line)
+        for const in item.consts:
+            if isinstance(const, tuple):
+                for part in const:
+                    if isinstance(part, Code):
+                        print()
+                        dump(part, indent + 1)
+
+    dump(code)
+    return 0
 
 
 def _run_self_tests():
@@ -91,6 +125,14 @@ def main(argv=None):
         interpreter = VM()
         interpreter.argv = ["-c"] + argv[2:]
         return run_source(argv[1], "<string>", interpreter)
+
+    if first == "--dis":
+        return _disassemble(argv[1] if len(argv) > 1 else "-")
+
+    if first == "lsp":
+        from .lsp import main as lsp_main
+
+        return lsp_main()
 
     if first == "--highlight":
         from .highlight import highlight

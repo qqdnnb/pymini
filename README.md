@@ -14,6 +14,8 @@
 ./pm                              # 交互界面（Ctrl-D 或 exit() 退出）
 ./pm -m itertools                 # 像脚本一样跑一个模块
 ./pm --highlight 文件.py --color  # 语法高亮预览
+./pm --dis 文件.py                # 看编译出来的字节码
+./pm lsp                          # 启动 LSP，给编辑器用
 ./pm test                         # 一键自检：单元测试 + 与 python3 的对照测试
 ```
 
@@ -39,7 +41,34 @@
 - 交互界面：表达式显示 repr、`_` 记住上次结果、报错不退出、多行输入、
   **Tab 补全**（名字、属性）、历史记录（`~/.pymini_history`）、彩色提示符
 - 开发体验：**语法高亮**（`./pm --highlight`）、**智能提示**（`Did you mean: 'print'?`）、
-  `help()` 中文说明（内建、类、函数、模块、关键字）
+  `help()` 中文说明（内建、类、函数、模块、关键字）、**字节码反汇编**（`./pm --dis`）
+- 编辑器集成：内置 **LSP**（`./pm lsp`），支持语法诊断、补全、悬停、文档符号
+
+## 编辑器集成（LSP）
+
+`./pm lsp` 用 stdin/stdout 讲 JSON-RPC，支持：
+
+| 能力 | 说明 |
+|---|---|
+| `textDocument/publishDiagnostics` | 打开/修改文件时推送语法错误，带行列范围 |
+| `textDocument/completion` | 关键字、内建、文件里出现过的名字（按前缀） |
+| `textDocument/hover` | 关键字与内建函数的中文说明 |
+| `textDocument/documentSymbol` | 顶层函数/类（类里再列方法） |
+
+Neovim（0.8+ 内置 LSP）：
+
+```lua
+vim.api.nvim_create_autocmd('FileType', { pattern = 'python', callback = function()
+  vim.lsp.start({
+    name = 'pymini',
+    cmd = { '/root/workspace/pymini/pm', 'lsp' },
+    root_dir = vim.fn.getcwd(),
+  })
+end })
+```
+
+VS Code / Emacs 用任意通用 LSP 客户端，把启动命令配成 `pm lsp` 即可。
+服务只做单文件、全量同步，没有跨文件跳转与类型推断。
 
 ## 已知差异（有意保留的简化）
 
@@ -70,6 +99,7 @@ pymini/
   importlib_.py       模块导入与宿主标准库适配
   repl.py             交互界面（Tab 补全、历史、彩色提示符）
   highlight.py        语法高亮（ANSI）
+  lsp.py              LSP 服务（诊断/补全/悬停/符号）
   complete.py         补全候选（名字/属性）
   hints.py            "Did you mean" 智能提示
   help_.py            help() 的说明文本

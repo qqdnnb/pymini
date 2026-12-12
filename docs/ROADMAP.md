@@ -21,6 +21,12 @@
 - 42 项自检全绿（`./pm test`）：8 个功能节点测试 + 汇总差分（200+ 片段）+ 示例端到端
 - 详细覆盖面与差异见 [SPEC.md](SPEC.md)，项目说明见 [README.md](../README.md)
 
+## v0.3 编辑器集成
+
+- `./pm lsp`：最小可用 LSP（诊断/补全/悬停/文档符号），无第三方依赖
+- `./pm --dis 文件.py`：字节码反汇编，方便调试编译器
+- 编辑器接入示例写进 README（Neovim 内置 LSP / 通用客户端）
+
 ## v0.2 开发者体验
 
 - 语法高亮：`./pm --highlight 文件.py --color`（`pymini/highlight.py`）

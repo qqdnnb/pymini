@@ -122,9 +122,12 @@
 | 智能提示 | 报错信息 | `NameError`/`AttributeError` 用 `difflib` 找最像的名字，追加 `Did you mean: '...'?`（阈值 0.6） |
 | `help()` | `help(对象)`、`help("关键字")` | 内建函数签名与中文说明、类的基类/方法列表、函数签名与文档字符串、模块导出名、关键字用法 |
 | 文档字符串 | `def f(): """说明"""` / `class C: """说明"""` | 第一句字符串会被记录，`help()` 能显示 |
+| LSP 服务 | `./pm lsp` | JSON-RPC over stdio：语法诊断、补全、悬停、文档符号、shutdown/exit |
+| 反汇编 | `./pm --dis FILE` | 打印模块与各函数的字节码（含常量与行号） |
 
 限制：补全只按前缀匹配、不猜参数；高亮不感知语义（例如不会区分同名变量）；`help` 的说明是手写的，
-不是从源码 extract 出来的完整文档。
+不是从源码 extract 出来的完整文档；LSP 只做单文件全量同步，诊断只有语法错误（没有类型检查与未定义名分析），
+补全不解析 `对象.` 后面的真实类型。
 
 ## 9. 测试
 
@@ -137,3 +140,4 @@ python3 -m unittest discover -s tests
 - `tests/test_conformance.py`：把上述片段汇总再跑一遍，并补充 40+ 段边界写法。
 - `tests/test_examples.py`：`examples/` 下 20+ 个脚本逐个和 `python3` 比 stdout/stderr/退出码。
 - `tests/test_dx.py`：语法高亮、补全、智能提示、`help()`、`--highlight` 的测试。
+- `tests/test_lsp.py`：LSP 的 initialize、诊断、补全、悬停、文档符号、变更推送测试。
