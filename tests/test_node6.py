@@ -74,6 +74,11 @@ SNIPPETS = [
     # f-string 动态宽度
     'width = 8\nprint(f"[{3.14159:>{width}.2f}]")',
     'w = 6\nname = "ab"\nprint(f"[{name:^{w}}]", f"{1+1:0{w}d}")',
+    # async / await（同步驱动版）
+    'import asyncio\n\nasync def add(a, b):\n    return a + b\n\nasync def main():\n    value = await add(1, 2)\n    results = await asyncio.gather(add(3, 4), add(5, 6))\n    return (value, results)\n\nprint(asyncio.run(main()))',
+    'import asyncio\n\nasync def f():\n    await asyncio.sleep(0)\n    return "ok"\n\nprint(asyncio.run(f()))',
+    'import asyncio\n\nclass Counter:\n    def __init__(self, limit):\n        self.limit = limit\n        self.index = 0\n\n    def __aiter__(self):\n        return self\n\n    async def __anext__(self):\n        if self.index >= self.limit:\n            raise StopAsyncIteration\n        self.index += 1\n        return self.index\n\nasync def collect():\n    items = []\n    async for item in Counter(3):\n        items.append(item)\n    return items\n\nprint(asyncio.run(collect()))',
+    'import asyncio\n\nclass CM:\n    async def __aenter__(self):\n        print("enter")\n        return self\n\n    async def __aexit__(self, exc_type, exc, tb):\n        print("exit", exc_type is None)\n        return False\n\nasync def use():\n    async with CM():\n        print("body")\n\nasyncio.run(use())',
     # 解包展开
     'xs = [1, 2]\nprint([*xs, 3], [0, *xs])',
     'print({**{"a": 1}, "b": 2})',

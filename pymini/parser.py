@@ -18,7 +18,6 @@ from .errors import PySyntaxError, UnsupportedFeature, line_of
 # 各关键字计划在哪个节点实现，用于给出有用的报错
 NODE_HINT = {
     "lambda": 6,
-    "async": 6, "await": 6,
     "import": 7, "from": 7, "as": 7,
 }
 
@@ -161,6 +160,8 @@ class Parser:
                 return [self.parse_raise()]
             if v == "assert":
                 return [self.parse_assert()]
+            if v == "async":
+                return [self.parse_async()]
             if v == "class":
                 return [self.parse_class()]
             if v == "with":
@@ -171,7 +172,7 @@ class Parser:
                 return [self.parse_nonlocal()]
             if v in ("elif", "else", "except", "finally"):
                 self.error(tok, f"unexpected '{v}'")
-            if v in ("yield", "True", "False", "None"):
+            if v in ("yield", "await", "True", "False", "None"):
                 return self.parse_line_statements()
             hint = NODE_HINT.get(v)
             if hint:
@@ -892,6 +893,22 @@ class Parser:
         self._end_of_line()
         return nodes.Assert(test, message, tok.line)
 
+    def parse_async(self):
+        tok = self.advance()  # async
+        if self.at_kw("def"):
+            node = self.parse_def()
+            node.is_async = True
+            return node
+        if self.at_kw("for"):
+            node = self.parse_for()
+            node.is_async = True
+            return node
+        if self.at_kw("with"):
+            node = self.parse_with()
+            node.is_async = True
+            return node
+        self.error(tok, "async 后面只能是 def / for / with")
+
     def parse_class(self):
         tok = self.advance()  # class
         name = self.expect("NAME", msg="expected class name")
@@ -1057,6 +1074,9 @@ class Parser:
             else:
                 value = self.parse_expression()
             return nodes.Yield(value, tok.line)
+        if tok.is_kw("await"):
+            self.advance()
+            return nodes.Await(self.parse_unary(), tok.line)
         if tok.is_kw("lambda"):
             return self.parse_lambda()
         if tok.is_op("-", "+", "~"):

@@ -71,8 +71,11 @@ class VM:
             return func(*args, **kwargs)
         except PyError:
             raise
-        except StopIteration:
-            raise PyRuntimeError("", kind="StopIteration") from None
+        except StopIteration as exc:
+            from .errors import PyRaised
+
+            instance = values.make_exception("StopIteration", (getattr(exc, "value", None),))
+            raise PyRaised(instance) from None
         except TypeError as exc:
             raise PyRuntimeError(f"{name}(): {exc}", kind="TypeError") from None
         except Exception as exc:
@@ -588,6 +591,8 @@ class VM:
                     instance = stack.pop()
                     exit_method = stack.pop()
                     result = self.invoke(exit_method, [instance.cls, instance, None])
+                    if isinstance(result, PyGenerator):
+                        result = values.await_sync(self, result)
                     if not values.truthy(self, result):
                         from .errors import PyRaised
                         raise PyRaised(instance)
@@ -619,6 +624,49 @@ class VM:
                 elif op == "FORMAT_VALUE_DYN":
                     spec = stack.pop()
                     stack.append(values.format_value(self, stack.pop(), arg, spec))
+                    frame.pc += 1
+                elif op == "AWAIT":
+                    stack.append(values.await_sync(self, stack.pop()))
+                    frame.pc += 1
+                elif op == "AITER":
+                    value = stack.pop()
+                    if isinstance(value, PyInstance) and value.cls.lookup("__aiter__") is not MISSING:
+                        method = values.bind_attr(self, value, value.cls.lookup("__aiter__"))
+                        iterator = self.invoke(method, [])
+                        if isinstance(iterator, PyGenerator):
+                            iterator = values.await_sync(self, iterator)
+                        stack.append(iterator)
+                    else:
+                        raise PyRuntimeError(
+                            f"'{values.typename(value)}' object is not async iterable",
+                            kind="TypeError")
+                    frame.pc += 1
+                elif op == "ANEXT":
+                    iterator = stack[-1]
+                    item = None
+                    try:
+                        if isinstance(iterator, PyInstance) and iterator.cls.lookup("__anext__") is not MISSING:
+                            method = values.bind_attr(self, iterator, iterator.cls.lookup("__anext__"))
+                            item = self.invoke(method, [])
+                        elif hasattr(iterator, "__anext__"):
+                            item = iterator.__anext__()
+                        else:
+                            raise PyRuntimeError(
+                                f"'{values.typename(iterator)}' object is not async iterable",
+                                kind="TypeError")
+                        if isinstance(item, PyGenerator):
+                            item = values.await_sync(self, item)
+                    except PyError as exc:
+                        if exc.kind == "StopAsyncIteration":
+                            stack.pop()
+                            frame.pc = arg
+                            continue
+                        raise
+                    except StopIteration:
+                        stack.pop()
+                        frame.pc = arg
+                        continue
+                    stack.append(item)
                     frame.pc += 1
                 elif op == "MATCH_BIND":
                     spec, names = arg

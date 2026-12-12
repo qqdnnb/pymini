@@ -39,6 +39,8 @@ pymini -c "print(1 + 2)"
 - 异常：`try/except/else/finally`、`raise`（类/实例/裸重抛）、`assert`、内建异常类体系、
   未捕获异常的调用栈（外层在前、带源码行）
 - 生成器：`yield`、`yield from`、`next()`/`send()`/`throw()`/`close()`、生成器推导式
+- 异步：`async def` / `await` / `async for` / `async with`，以及最小 `asyncio`（`run`/`sleep`/`gather`）；
+  没有真正的事件循环与并发（协程按同步方式驱动）
 - 推导式：列表 / 集合 / 字典 / 生成器，多 `for`、`if`
 - f-string：表达式、`!r`/`!s`、格式说明符、`{{}}`、`{x=}`
 - 模块：`import`、`from ... import`、`from ... import *`、相对导入（`from .x`）、包、`sys.path` 搜索、模块缓存、`./pm -m`
@@ -133,7 +135,7 @@ APK 用仓库内固定的 `android/pymini-release.keystore`（口令 `android`�
 
 ## 已知差异（有意保留的简化）
 
-- 不做：`async`/`await`、C 扩展、真正多线程、`.pyc`；metaclass 是简化版（不要求继承 `type`）
+- 不做：C 扩展、真正多线程、`.pyc`；`asyncio` 没有事件循环（协程顺序执行）；metaclass 是简化版（不要求继承 `type`）
 - 生成器只支持 `next()`；`yield from` 的返回值固定是 `None`
 - f-string 的格式说明符里不能再套 `{}`（动态宽度）
 - `raise ... from ...`、异常链 `__context__`、`except*` 未实现

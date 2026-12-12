@@ -75,7 +75,7 @@ ERROR_CASES = [
     ('print(1 + "a")', "unsupported operand type(s) for +: 'int' and 'str'"),
     ('print("abc)', "SyntaxError"),
     ('from . import x', "relative import"),
-    ('async def f():\n    pass', "NotImplementedError"),
+    ('class C(x=1):\n    pass', "NotImplementedError"),
     ('print(1 2)', "SyntaxError"),
 ]
 

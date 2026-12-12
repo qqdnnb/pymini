@@ -93,6 +93,7 @@
 | `collections` | 宿主适配 | Counter/deque/OrderedDict/defaultdict/namedtuple |
 | `string` | 宿主常量 | ascii_letters/digits/punctuation/whitespace 等 |
 | `datetime` `pathlib` `csv` `argparse` `statistics` `fractions` `io` | 宿主适配（回退导入） | 常用 API；`pathlib` 在 App 里操作 Pyodide 内存盘 |
+| `asyncio` | **pymini 自己写** | `run` / `sleep` / `gather` / `wait_for`（无事件循环，顺序驱动） |
 | 更新检查 | Java + GitHub API | 读取 `releases/latest`，下载 APK 交给 PackageInstaller |
 | `itertools` | **pymini 自己写** | chain/count/cycle/repeat/islice/takewhile/dropwhile/product |
 | `functools` | **pymini 自己写** | reduce/partial/lru_cache |
@@ -104,7 +105,8 @@
 
 会被测试覆盖、且**故意不做到**的行为：
 
-1. `async`/`await`、事件循环；metaclass 为简化版（不校验是否继承 `type`）。
+1. `async`/`await` 为同步驱动实现：`asyncio.run` 按顺序驱动协程，没有真正的事件循环、
+   并发、任务取消与 `asyncio.Queue` 等；metaclass 为简化版（不校验是否继承 `type`）。
 2. `b"bytes"` 与 `bytearray` 已支持（`memoryview` 未实现）。
 3. 生成器 `send()`/`throw()`/`close()` 已支持；`yield from` 的返回值仍固定为 `None`。
 4. f-string 支持动态宽度（`f"{x:>{w}}"`），更复杂的嵌套说明符仍有限。

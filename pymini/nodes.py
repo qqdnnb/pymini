@@ -66,6 +66,7 @@ class For:
     body: list
     orelse: list
     line: int = 0
+    is_async: bool = False
 
 
 @dataclass
@@ -75,6 +76,7 @@ class FunctionDef:
     body: list
     line: int = 0
     decorators: tuple = ()
+    is_async: bool = False
 
 
 @dataclass
@@ -170,6 +172,7 @@ class With:
     items: list
     body: list
     line: int = 0
+    is_async: bool = False
 
 
 @dataclass
@@ -334,6 +337,12 @@ class Yield:
 
 @dataclass
 class YieldFrom:
+    value: object
+    line: int = 0
+
+
+@dataclass
+class Await:
     value: object
     line: int = 0
 

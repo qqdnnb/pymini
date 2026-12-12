@@ -153,10 +153,13 @@ def _iter(vm, value):
 def _next(vm, iterator, default=values.MISSING):
     try:
         return next(iterator)
-    except StopIteration:
+    except StopIteration as exc:
         if default is not values.MISSING:
             return default
-        raise PyRuntimeError("StopIteration", kind="StopIteration") from None
+        from .errors import PyRaised
+
+        instance = values.make_exception("StopIteration", (getattr(exc, "value", None),))
+        raise PyRaised(instance) from None
 
 
 def _list(vm, iterable=()):

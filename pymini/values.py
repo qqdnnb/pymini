@@ -331,6 +331,7 @@ EXCEPTION_TREE = [
     ("OSError", "Exception"), ("IOError", "OSError"),
     ("KeyboardInterrupt", "BaseException"), ("SystemExit", "BaseException"),
     ("GeneratorExit", "BaseException"),
+    ("StopAsyncIteration", "Exception"),
 ]
 EXCEPTION_CLASSES = {}
 for _name, _base in EXCEPTION_TREE:
@@ -1025,6 +1026,8 @@ def make_exception(cls_or_name, args=()):
     instance = PyInstance(cls)
     instance.dict["args"] = tuple(args)
     instance.dict["__tb__"] = []
+    if cls.name == "StopIteration" and args:
+        instance.dict["value"] = args[0]
     return instance
 
 
@@ -1053,6 +1056,22 @@ def format_value(vm, value, conversion=None, spec=None):
         except (TypeError, ValueError):
             return str_value(vm, value)
     return format(text, spec) if spec else text
+
+
+def await_sync(vm, value):
+    """同步驱动一个协程直到结束，返回它的返回值。"""
+    if isinstance(value, PyGenerator):
+        try:
+            while True:
+                value.send(None)
+        except StopIteration as stop:
+            return getattr(stop, "value", None)
+    if isinstance(value, PyInstance):
+        dunder = call_dunder(vm, value, "__await__")
+        if dunder is not MISSING:
+            return await_sync(vm, dunder)
+    raise PyRuntimeError(
+        f"object {typename(value)} can't be used in 'await' expression", kind="TypeError")
 
 
 def exception_message(instance, vm=None):

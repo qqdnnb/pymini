@@ -73,7 +73,8 @@ class Compiler:
         self.global_names = set()
         self.nonlocal_names = set()
         self.finally_stack = []
-        self.saw_yield = False  # 进入 try/finally 时压入 {"body": [...]}，用于在 return/break 前补跑
+        self.saw_yield = False
+        self.async_scope = False  # 进入 try/finally 时压入 {"body": [...]}，用于在 return/break 前补跑
 
     # ------------------------------------------------------------ 模块
     def compile_module(self, module):
@@ -115,7 +116,10 @@ class Compiler:
         elif isinstance(s, nodes.While):
             self.compile_while(s)
         elif isinstance(s, nodes.For):
-            self.compile_for(s)
+            if getattr(s, "is_async", False):
+                self.compile_async_for(s)
+            else:
+                self.compile_for(s)
         elif isinstance(s, nodes.FunctionDef):
             self.compile_function_value(s)
             self.apply_decorators(s.decorators, line)
@@ -123,7 +127,10 @@ class Compiler:
         elif isinstance(s, nodes.ClassDef):
             self.compile_class(s)
         elif isinstance(s, nodes.With):
-            self.compile_with(s)
+            if getattr(s, "is_async", False):
+                self.compile_async_with(s)
+            else:
+                self.compile_with(s)
         elif isinstance(s, nodes.Match):
             self.compile_match(s)
         elif isinstance(s, nodes.Import):
@@ -378,6 +385,60 @@ class Compiler:
         self.apply_decorators(s.decorators, line)
         self.emit_store_name(s.name, line)
 
+    def compile_async_for(self, s):
+        line = s.line
+        self.expr(s.iter)
+        self.code.emit("AITER", line=line)
+        start = len(self.code.instrs)
+        for_jmp = self.code.emit("ANEXT", None, line)
+        self.store(s.target)
+        ctx = {"breaks": [], "continues": [], "is_for": True}
+        self.loop_stack.append(ctx)
+        self.compile_block(s.body)
+        self.loop_stack.pop()
+        self.code.emit("JUMP", start, line)
+        normal = len(self.code.instrs)
+        if s.orelse:
+            self.compile_block(s.orelse)
+        end = len(self.code.instrs)
+        self.code.patch(for_jmp, normal)
+        for jump in ctx["breaks"]:
+            self.code.patch(jump, end)
+        for jump in ctx["continues"]:
+            self.code.patch(jump, start)
+
+    def compile_async_with(self, s):
+        line = s.line
+        for item in s.items:
+            self.expr(item.context)
+            self.code.emit("DUP_TOP", line=line)
+            self.code.emit("LOAD_ATTR", "__aexit__", line)
+            self.code.emit("ROT_TWO", line=line)
+            self.code.emit("LOAD_ATTR", "__aenter__", line)
+            self.code.emit("CALL", (0, None), line)
+            self.code.emit("AWAIT", line=line)
+            if item.target is not None:
+                self.store(item.target)
+            else:
+                self.code.emit("POP_TOP", line=line)
+
+            setup = self.code.emit("SETUP_FINALLY", None, line)
+            entry = {"kind": "async_with"}
+            self.finally_stack.append(entry)
+            self.compile_block(s.body)
+            self.finally_stack.pop()
+            self.code.emit("POP_BLOCK", line=line)
+            for _ in range(3):
+                self.code.emit("LOAD_CONST", self.code.add_const(None), line)
+            self.code.emit("CALL", (3, None), line)
+            self.code.emit("AWAIT", line=line)
+            self.code.emit("POP_TOP", line=line)
+            jend = self.code.emit("JUMP", None, line)
+            self.code.patch(setup, len(self.code.instrs))
+            self.code.emit("PUSH_EXC", line=line)
+            self.code.emit("CALL_EXIT", line=line)
+            self.code.patch(jend, len(self.code.instrs))
+
     def compile_with(self, s):
         self._compile_with_items(s.items, s.body, 0, s.line)
 
@@ -424,12 +485,15 @@ class Compiler:
 
     def run_finals(self, line):
         for entry in reversed(self.finally_stack):
-            if entry.get("kind") == "with":
+            if entry.get("kind") in ("with", "async_with"):
+                is_async = entry.get("kind") == "async_with"
                 # with 块要退出时补调 __exit__(None, None, None)
                 self.code.emit("POP_BLOCK", line=line)
                 for _ in range(3):
                     self.code.emit("LOAD_CONST", self.code.add_const(None), line)
                 self.code.emit("CALL", (3, None), line)
+                if is_async:
+                    self.code.emit("AWAIT", line=line)
                 self.code.emit("POP_TOP", line=line)  # exit 的返回值
             else:
                 self.code.emit("POP_BLOCK", line=line)
@@ -621,12 +685,16 @@ class Compiler:
 
         sub = Compiler(self.filename, s.name)
         sub.in_function = True
+        if getattr(s, "is_async", False):
+            sub.async_scope = True
+            sub.code.is_async = True
+            sub.code.is_generator = True
         doc = _docstring(s.body)
         if doc is not None:
             sub.code.doc = doc
         sub.compile_block(s.body)
         sub.code.emit("RETURN_CONST", sub.code.add_const(None), s.line)
-        sub.code.is_generator = sub.saw_yield
+        sub.code.is_generator = sub.saw_yield or sub.code.is_async
 
         meta = (sub.code, tuple(p.name for p in pos), vararg, kwarg, len(defaults))
         self.code.emit("MAKE_FUNCTION", self.code.add_const(meta), s.line)
@@ -703,6 +771,11 @@ class Compiler:
             else:
                 self.expr(e.value)
             self.code.emit("YIELD_VALUE", line=line)  # 恢复时 VM 会把 send 的值压栈
+        elif isinstance(e, nodes.Await):
+            if not self.async_scope:
+                raise PySyntaxError("'await' outside async function", self.filename, line)
+            self.expr(e.value)
+            self.code.emit("AWAIT", line=line)
         elif isinstance(e, nodes.YieldFrom):
             if not self.in_function:
                 raise PySyntaxError("'yield' outside function", self.filename, line)
