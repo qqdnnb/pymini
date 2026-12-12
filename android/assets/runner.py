@@ -12,7 +12,7 @@ if "/pymini_src" not in sys.path:
 if "/workspace" not in sys.path:
     sys.path.insert(0, "/workspace")
 
-from pymini import compiler, introspect, lexer, nodes, parser  # noqa: E402
+from pymini import compiler, introspect, lexer, nodes, parser, values  # noqa: E402
 from pymini.errors import PyError  # noqa: E402
 from pymini.vm import VM  # noqa: E402
 
@@ -157,6 +157,94 @@ def pymini_definition(source, name):
 
 def pymini_format(source):
     return introspect.format_source(source)
+
+
+# ---------------------------------------------------------------- 交互式 REPL
+_REPL = {"vm": None, "out": None, "err": None}
+
+
+def pymini_repl_reset():
+    machine = VM()
+    out = io.StringIO()
+    err = io.StringIO()
+    machine.stdout = out
+    machine.stderr = err
+    _REPL.update(vm=machine, out=out, err=err)
+    return {"ok": True}
+
+
+def pymini_repl_run(source):
+    if _REPL["vm"] is None:
+        pymini_repl_reset()
+    machine = _REPL["vm"]
+    out = _REPL["out"]
+    err = _REPL["err"]
+    old_out, old_err = sys.stdout, sys.stderr
+    sys.stdout, sys.stderr = out, err
+    code = 0
+    value_repr = None
+    try:
+        tokens = lexer.tokenize(source, "<repl>")
+        module = parser.parse(tokens, "<repl>", source)
+        compiled = compiler.Compiler("<repl>", "<module>",
+                                     return_last_expr=True).compile_module(module)
+        result = machine.run(compiled, source)
+        if result is not None:
+            value_repr = values.repr_value(machine, result)
+            machine.globals["_"] = result
+    except PyError as error:
+        err.write(error.render() + "\n")
+        code = 1
+    except KeyboardInterrupt:
+        err.write("KeyboardInterrupt\n")
+        code = 130
+    finally:
+        sys.stdout, sys.stderr = old_out, old_err
+    text_out = out.getvalue()
+    text_err = err.getvalue()
+    out.seek(0)
+    out.truncate(0)
+    err.seek(0)
+    err.truncate(0)
+    return {"code": code, "out": text_out, "err": text_err, "value": value_repr}
+
+
+# ---------------------------------------------------------------- 项目打包
+def pymini_zip_export(files_json):
+    import base64
+    import json
+    import zipfile
+
+    files = json.loads(files_json)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path, text in files.items():
+            archive.writestr(path, text)
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def pymini_zip_import(data_base64):
+    import base64
+    import json
+    import zipfile
+
+    raw = base64.b64decode(data_base64)
+    result = {}
+    allowed = (".py", ".txt", ".md", ".json", ".cfg", ".ini")
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            name = info.filename.lstrip("./")
+            if not name or name.startswith("/") or ".." in name.split("/"):
+                continue
+            if not name.endswith(allowed):
+                continue
+            try:
+                result[name] = archive.read(info).decode("utf-8-sig")
+            except UnicodeDecodeError:
+                result[name] = archive.read(info).decode("utf-8", "replace")
+    return json.dumps(result, ensure_ascii=False)
 
 
 def pymini_version():

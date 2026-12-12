@@ -442,6 +442,9 @@ function renderOutline() {
 
 /* ---------------------------------------------------------------- 输出面板 */
 function switchOutTab(name) {
+  if (name === "repl") {
+    setTimeout(() => $("#repl-input") && $("#repl-input").focus(), 60);
+  }
   $$(".out-tab").forEach((tab) => {
     if (tab.dataset.tab) tab.classList.toggle("active", tab.dataset.tab === name);
   });
@@ -610,6 +613,7 @@ function stopRun() {
 
 /* ---------------------------------------------------------------- 导入导出 */
 const pendingFiles = new Map();
+const pendingBinaries = new Map();
 
 function bridgeId() {
   return `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
@@ -621,6 +625,14 @@ window.pyminiFileResult = function (id, name, content) {
   pendingFiles.delete(id);
   if (content === null || content === undefined) item.reject(new Error("取消"));
   else item.resolve({ name: name || "imported.py", content });
+};
+
+window.pyminiBinaryResult = function (id, name, base64) {
+  const item = pendingBinaries.get(id);
+  if (!item) return;
+  pendingBinaries.delete(id);
+  if (!base64) item.reject(new Error("取消"));
+  else item.resolve({ name: name || "project.zip", base64 });
 };
 
 window.pyminiSaveResult = function (id, ok) {
@@ -674,6 +686,39 @@ function androidSaveFile(name, content) {
   });
 }
 
+function androidOpenBinary() {
+  return new Promise((resolve, reject) => {
+    const id = bridgeId();
+    pendingBinaries.set(id, { resolve, reject });
+    if (window.Android && window.Android.openBinaryFile) {
+      Android.openBinaryFile(id);
+    } else {
+      pendingBinaries.delete(id);
+      reject(new Error("当前环境不支持二进制导入"));
+    }
+  });
+}
+
+function androidSaveBinary(name, base64) {
+  return new Promise((resolve, reject) => {
+    const id = bridgeId();
+    pendingFiles.set(id, { resolve, reject });
+    if (window.Android && window.Android.saveBinaryFile) {
+      Android.saveBinaryFile(id, name, base64);
+    } else {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+      link.download = name;
+      link.click();
+      pendingFiles.delete(id);
+      resolve(true);
+    }
+  });
+}
+
 async function importFile() {
   try {
     const picked = await androidOpenFile();
@@ -698,6 +743,176 @@ async function exportActive() {
   } catch (err) {
     if (String(err.message) !== "取消") toast("导出失败：" + err.message);
   }
+}
+
+/* ---------------------------------------------------------------- REPL */
+const replState = { history: [], cursor: -1, booted: false };
+
+function appendRepl(text) {
+  const out = $("#repl-out");
+  out.textContent += text;
+  out.scrollTop = out.scrollHeight;
+}
+
+function initRepl() {
+  if (replState.booted) return;
+  replState.booted = true;
+  pyCall("pymini_repl_reset");
+  appendRepl("pymini REPL · 回车执行 · ↑↓ 历史 · /reset 重置 · /clear 清屏\n\n");
+  $("#repl-form").addEventListener("submit", submitRepl);
+  const input = $("#repl-input");
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!replState.history.length) return;
+      replState.cursor = Math.max(0, (replState.cursor < 0 ? replState.history.length : replState.cursor) - 1);
+      input.value = replState.history[replState.cursor] || "";
+      setTimeout(() => input.setSelectionRange(input.value.length, input.value.length), 0);
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (replState.cursor < 0) return;
+      replState.cursor += 1;
+      if (replState.cursor >= replState.history.length) {
+        replState.cursor = -1;
+        input.value = "";
+      } else {
+        input.value = replState.history[replState.cursor];
+      }
+    }
+  });
+}
+
+function submitRepl(event) {
+  event.preventDefault();
+  const input = $("#repl-input");
+  const text = input.value;
+  if (!text.trim()) return;
+  if (text.trim() === "/clear") { $("#repl-out").textContent = ""; input.value = ""; return; }
+  if (text.trim() === "/reset") {
+    pyCall("pymini_repl_reset");
+    appendRepl("（已重置解释器）\n");
+    input.value = "";
+    toast("REPL 已重置");
+    return;
+  }
+  input.value = "";
+  replState.history.push(text);
+  replState.cursor = -1;
+  appendRepl(">>> " + text + "\n");
+  let result;
+  try {
+    result = pyCall("pymini_repl_run", text);
+  } catch (err) {
+    appendRepl(String(err) + "\n");
+    return;
+  }
+  if (result.out) appendRepl(result.out);
+  if (result.value !== null && result.value !== undefined) appendRepl(result.value + "\n");
+  if (result.err) appendRepl(result.err);
+  FX.haptic(result.code === 0 ? 6 : 18);
+}
+
+/* ---------------------------------------------------------------- 库管理 */
+const LIB_CANDIDATES = [
+  ["numpy", "数值数组（matplotlib/pandas 的基础）"],
+  ["sympy", "符号计算"],
+  ["pandas", "表格数据处理"],
+  ["scipy", "科学计算"],
+  ["networkx", "图与网络"],
+  ["matplotlib", "绘图（体积较大）"],
+];
+const loadedLibs = new Set();
+
+function renderLibs() {
+  const host = $("#libs-list");
+  host.innerHTML = "";
+  const hint = document.createElement("div");
+  hint.className = "problem-row";
+  hint.innerHTML = '<span class="where">提示</span><span class="msg">从 Pyodide 官方仓库加载（首次需要联网）；加载后 pymini 代码里可直接 import。</span>';
+  host.appendChild(hint);
+  for (const [name, desc] of LIB_CANDIDATES) {
+    const row = document.createElement("div");
+    row.className = "lib-row" + (loadedLibs.has(name) ? " loaded" : "");
+    row.innerHTML = `<span class="lib-name">${name}</span>
+      <span class="lib-desc">${desc}</span>`;
+    const button = document.createElement("button");
+    button.className = "tool-btn";
+    button.textContent = loadedLibs.has(name) ? "已加载" : "加载";
+    button.disabled = loadedLibs.has(name);
+    button.onclick = () => loadLib(name, button);
+    row.appendChild(button);
+    host.appendChild(row);
+  }
+}
+
+async function loadLib(name, button) {
+  if (!app.pyodide) return;
+  button.disabled = true;
+  button.textContent = "加载中…";
+  try {
+    await app.pyodide.loadPackage(name, {
+      messageCallback: (msg) => { if (msg && msg.length < 60) setStatusRight(msg); },
+    });
+    loadedLibs.add(name);
+    button.textContent = "已加载";
+    toast(name + " 已加载，可以 import 了");
+    FX.haptic(10);
+    renderLibs();
+  } catch (err) {
+    button.disabled = false;
+    button.textContent = "重试";
+    toast("加载失败：" + (err && err.message ? err.message : err));
+  }
+}
+
+/* ---------------------------------------------------------------- 项目打包 */
+async function exportProject() {
+  if (!app.api) return;
+  try {
+    const files = {};
+    for (const [path, content] of Object.entries(Workspace.state.files)) files[path] = content;
+    const base64 = pyCall("pymini_zip_export", JSON.stringify(files));
+    const stamp = new Date().toISOString().slice(0, 10);
+    await androidSaveBinary("pymini-" + stamp + ".zip", base64);
+    toast("项目已导出");
+  } catch (err) {
+    if (String(err && err.message) !== "取消") toast("导出失败：" + err.message);
+  }
+}
+
+async function importProject() {
+  try {
+    const picked = await androidOpenBinary();
+    let data;
+    try {
+      data = JSON.parse(pyCall("pymini_zip_import", picked.base64));
+    } catch (err) {
+      toast("不是有效的 zip 项目：" + err.message);
+      return;
+    }
+    let count = 0;
+    for (const [path, text] of Object.entries(data)) {
+      const target = path in Workspace.state.files ? uniquePath(path) : path;
+      Workspace.state.files[target] = text;
+      count += 1;
+    }
+    Workspace.ensureFolders();
+    Workspace.save();
+    renderTree();
+    renderTabs();
+    toast(`已导入 ${count} 个文件`);
+    FX.haptic(12);
+  } catch (err) {
+    if (String(err && err.message) !== "取消") toast("导入失败：" + err.message);
+  }
+}
+
+function saveOutput() {
+  const text = ($("#console-out").textContent + "\n" + $("#console-err").textContent).trim();
+  if (!text) { toast("还没有输出"); return; }
+  androidSaveFile("pymini-output.txt", text + "\n")
+    .then(() => toast("输出已保存"))
+    .catch((err) => { if (String(err.message) !== "取消") toast("保存失败：" + err.message); });
 }
 
 /* ---------------------------------------------------------------- 启动 */
@@ -736,6 +951,10 @@ async function boot() {
       signature: app.pyodide.globals.get("pymini_signature"),
       definition: app.pyodide.globals.get("pymini_definition"),
       format: app.pyodide.globals.get("pymini_format"),
+      replReset: app.pyodide.globals.get("pymini_repl_reset"),
+      replRun: app.pyodide.globals.get("pymini_repl_run"),
+      zipExport: app.pyodide.globals.get("pymini_zip_export"),
+      zipImport: app.pyodide.globals.get("pymini_zip_import"),
     };
     app.ready = true;
     $("#runtime-badge").textContent = "CPython " + app.pyodide.version;
@@ -759,6 +978,8 @@ async function boot() {
     renderTree();
     renderTabs();
     refreshProblems();
+    initRepl();
+    renderLibs();
     setStatusRight("就绪，点「运行」执行当前文件");
   } catch (err) {
     showBootError(err);
@@ -813,6 +1034,9 @@ function bindEvents() {
       { label: "关于 pymini", action: openAbout },
       { label: "运行当前文件", action: runCurrent },
       { label: "导入文件…", action: importFile },
+      { label: "导出项目 zip", action: exportProject },
+      { label: "导入项目 zip", action: importProject },
+      { label: "导出输出", action: saveOutput },
     ]);
   };
   window.addEventListener("resize", () => Editor.refresh && Editor.refresh());

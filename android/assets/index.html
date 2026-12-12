@@ -82,6 +82,8 @@
       <button class="out-tab active" data-tab="console">控制台</button>
       <button class="out-tab" data-tab="problems">问题 <span id="problem-count" class="badge" hidden>0</span></button>
       <button class="out-tab" data-tab="outline">大纲</button>
+      <button class="out-tab" data-tab="libs">库</button>
+      <button class="out-tab" data-tab="repl">REPL</button>
       <span class="out-spacer"></span>
       <button id="btn-copy-out" class="mini-btn" title="复制输出"><svg class="icon"><use href="#i-copy"/></svg></button>
       <button id="btn-clear" class="mini-btn" title="清空"><svg class="icon"><use href="#i-close"/></svg></button>
@@ -95,6 +97,17 @@
     </div>
     <div id="panel-outline" class="out-panel">
       <div id="outline-list" class="problems-list"></div>
+    </div>
+    <div id="panel-libs" class="out-panel">
+      <div id="libs-list" class="problems-list"></div>
+    </div>
+    <div id="panel-repl" class="out-panel repl-panel">
+      <pre id="repl-out" class="console-out repl-out"></pre>
+      <form id="repl-form" class="repl-form">
+        <span class="repl-prompt">&gt;&gt;&gt;</span>
+        <input id="repl-input" autocomplete="off" autocapitalize="off"
+               autocorrect="off" spellcheck="false" placeholder="输入代码，回车执行">
+      </form>
     </div>
   </section>
 </div>

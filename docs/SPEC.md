@@ -142,7 +142,7 @@
 | `assets/js/app.js` | 启动、分步运行/停止、导入导出、设置、对话框 |
 | `assets/js/effects.js` | 动效层：输入弹出、删除划掉、行闪烁、按钮涟漪、触感、reduced-motion |
 | `pymini/introspect.py` | 补全/诊断/符号/签名/定义/格式化（编辑器共用） |
-| `assets/runner.py` | 在 Pyodide 里：`pymini_prepare/step/finish`、`pymini_lint/complete/symbols` |
+| `assets/runner.py` | 在 Pyodide 里：`pymini_prepare/step/finish`、`pymini_lint/complete/symbols/signature/definition/format`、`pymini_repl_*`、`pymini_zip_*` |
 | `pymini/introspect.py` | 静态补全、语法诊断、文档符号（编辑器共用，也被 LSP 之外的工具复用） |
 
 运行机制：每条**顶层语句**编译成一段字节码，JS 循环调用 `pymini_step`，每次让出事件循环，

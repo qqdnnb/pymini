@@ -7,6 +7,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.util.Base64;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
@@ -46,8 +47,10 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private String pendingOpenId;
+    private boolean pendingOpenBinary;
     private String pendingSaveId;
     private String pendingSaveContent;
+    private boolean pendingSaveBinary;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,6 +94,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void openTextFile(String id) {
             pendingOpenId = id;
+            pendingOpenBinary = false;
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
@@ -105,10 +109,41 @@ public class MainActivity extends Activity {
         public void saveTextFile(String id, String name, String content) {
             pendingSaveId = id;
             pendingSaveContent = content == null ? "" : content;
+            pendingSaveBinary = false;
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("text/x-python");
             intent.putExtra(Intent.EXTRA_TITLE, name == null ? "untitled.py" : name);
+            try {
+                startActivityForResult(intent, REQ_SAVE);
+            } catch (Exception err) {
+                callJs("pyminiSaveResult", pendingSaveId, "false");
+            }
+        }
+
+        @JavascriptInterface
+        public void openBinaryFile(String id) {
+            pendingOpenId = id;
+            pendingOpenBinary = true;
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            try {
+                startActivityForResult(intent, REQ_OPEN);
+            } catch (Exception err) {
+                callJs("pyminiBinaryResult", pendingOpenId, null, null);
+            }
+        }
+
+        @JavascriptInterface
+        public void saveBinaryFile(String id, String name, String base64) {
+            pendingSaveId = id;
+            pendingSaveContent = base64 == null ? "" : base64;
+            pendingSaveBinary = true;
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/zip");
+            intent.putExtra(Intent.EXTRA_TITLE, name == null ? "pymini-project.zip" : name);
             try {
                 startActivityForResult(intent, REQ_SAVE);
             } catch (Exception err) {
@@ -127,18 +162,27 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_OPEN) {
             String id = pendingOpenId;
+            boolean binaryOpen = pendingOpenBinary;
             pendingOpenId = null;
+            pendingOpenBinary = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 Uri uri = data.getData();
                 try {
-                    String content = readText(uri);
                     String name = displayName(uri);
-                    callJs("pyminiFileResult", id, name, content);
+                    if (binaryOpen) {
+                        String base64 = Base64.encodeToString(readBytes(uri), Base64.NO_WRAP);
+                        callJs("pyminiBinaryResult", id, name, base64);
+                    } else {
+                        String content = readText(uri);
+                        callJs("pyminiFileResult", id, name, content);
+                    }
                 } catch (Exception err) {
                     Log.w(TAG, "读取文件失败", err);
                     callJs("pyminiFileResult", id, null, null);
                     toast("读取文件失败：" + err.getMessage());
                 }
+            } else if (binaryOpen) {
+                callJs("pyminiBinaryResult", id, null, null);
             } else {
                 callJs("pyminiFileResult", id, null, null);
             }
@@ -151,7 +195,11 @@ public class MainActivity extends Activity {
             pendingSaveContent = null;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 try {
-                    writeText(data.getData(), content);
+                    if (pendingSaveBinary) {
+                        writeBytes(data.getData(), Base64.decode(content, Base64.DEFAULT));
+                    } else {
+                        writeText(data.getData(), content);
+                    }
                     callJs("pyminiSaveResult", id, "true");
                     toast("已保存到文件");
                 } catch (Exception err) {
@@ -181,6 +229,31 @@ public class MainActivity extends Activity {
                 text = text.substring(1);
             }
             return text;
+        }
+    }
+
+    private byte[] readBytes(Uri uri) throws IOException {
+        try (InputStream stream = getContentResolver().openInputStream(uri)) {
+            if (stream == null) {
+                throw new IOException("无法打开文件");
+            }
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int count;
+            while ((count = stream.read(chunk)) > 0) {
+                buffer.write(chunk, 0, count);
+            }
+            return buffer.toByteArray();
+        }
+    }
+
+    private void writeBytes(Uri uri, byte[] data) throws IOException {
+        try (OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
+            if (stream == null) {
+                throw new IOException("无法写入文件");
+            }
+            stream.write(data);
+            stream.flush();
         }
     }
 

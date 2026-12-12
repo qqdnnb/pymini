@@ -333,6 +333,7 @@ body { display: flex; flex-direction: column; }
 /* ---------------------------------------------------------------- 输出区 */
 .out-tabs {
   display: flex; align-items: center; gap: 2px; padding: 6px;
+  overflow-x: auto; scrollbar-width: none;
   border-bottom: 1px solid var(--line); flex: 0 0 auto;
 }
 .out-tab {
@@ -542,3 +543,29 @@ body { display: flex; flex-direction: column; }
 .CodeMirror-hint.hint-keyword { color: #ff9e64; }
 .CodeMirror-hint.hint-builtin { color: #7dcfff; }
 .CodeMirror-hint.hint-snippet { color: var(--ok); }
+
+
+/* ---------------------------------------------------------------- REPL / 库 */
+.repl-panel { padding: 0; }
+.repl-out { padding-bottom: 4px; }
+.repl-form {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 12px; border-top: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.repl-form input {
+  flex: 1; min-width: 0; background: transparent; border: none; outline: none;
+  color: var(--text); font-family: var(--mono); font-size: 13px;
+}
+.repl-form input::placeholder { color: var(--muted); }
+.repl-prompt { color: var(--accent); font-family: var(--mono); font-weight: 700; }
+
+.lib-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: 10px; margin: 2px 0;
+  animation: row-in 260ms var(--soft) both;
+}
+.lib-row .lib-name { flex: 1; font-family: var(--mono); font-size: 13px; }
+.lib-row .lib-desc { color: var(--muted); font-size: 11px; }
+.lib-row button { flex: 0 0 auto; }
+.lib-row.loaded .lib-name { color: var(--ok); }
