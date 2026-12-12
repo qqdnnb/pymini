@@ -98,6 +98,9 @@ class PyFunction:
     def bind(self, args, kwargs):
         names = self.param_names
         n_names = len(names)
+        if (not kwargs and not self.defaults and self.vararg is None
+                and self.kwarg is None and len(args) == n_names):
+            return dict(zip(names, args))
         local = {}
 
         if len(args) > n_names and self.vararg is None:

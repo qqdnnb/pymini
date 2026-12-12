@@ -188,6 +188,8 @@ python3 -m unittest discover -s tests
 1. **差分测试**：同一段代码分别交给 pymini 和 `python3 -c`，比较 stdout/stderr/退出码。
 2. **示例对照**：`examples/*.py` 每个脚本两端输出必须逐字一致。
 
+性能：见 [docs/BENCHMARKS.md](docs/BENCHMARKS.md)（有基准表与复现方式；比 CPython 慢十几到几十倍是预期）。
+
 ## 怎么实现的（一句话版）
 
 源码 → 词法 token → 语法树 → 字节码 → 虚拟机。函数/生成器共用"帧"，闭包靠帧链，

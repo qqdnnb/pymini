@@ -15,6 +15,30 @@ from .values import (
 
 DEFAULT_MAX_DEPTH = 800
 _PUSHED = object()
+_EMPTY_DICT = {}
+_SIMPLE_TYPES = {int, float, str, bytes, bytearray, bool, type(None),
+                 list, tuple, dict, set, frozenset}
+_NUM_STR_TYPES = {int, float, str, bytes}
+
+
+def _fast_compare(op, left, right):
+    """原生类型的常见比较快路径；不支持就返回 None 交给完整实现。"""
+    try:
+        if op == "eq":
+            return left == right
+        if op == "ne":
+            return left != right
+        if op == "lt":
+            return left < right
+        if op == "le":
+            return left <= right
+        if op == "gt":
+            return left > right
+        if op == "ge":
+            return left >= right
+    except TypeError:
+        return None
+    return None
 
 
 class Frame:
@@ -229,6 +253,9 @@ class VM:
 
     def _run_loop(self, frames, source=""):
         line = 0
+        cached_frame = None
+        instrs = ()
+        consts = ()
         try:
             while frames:
                 self._poll_count += 1
@@ -236,12 +263,16 @@ class VM:
                     if self.poll():
                         raise PyRuntimeError("运行被中断", kind="KeyboardInterrupt")
                 frame = frames[-1]
+                if cached_frame is not frame:
+                    cached_frame = frame
+                    instrs = frame.code.instrs
+                    consts = frame.code.consts
                 if frame.inject is not None:
                     injected = frame.inject
                     frame.inject = None
                     from .errors import PyRaised
                     raise PyRaised(injected)
-                ins = frame.code.instrs[frame.pc]
+                ins = instrs[frame.pc]
                 line = ins.line
                 frame.line = line
                 op = ins.op
@@ -269,7 +300,7 @@ class VM:
                             frame.locals[key] = value
                     frame.pc += 1
                 elif op == "LOAD_CONST":
-                    stack.append(frame.code.consts[arg])
+                    stack.append(consts[arg])
                     frame.pc += 1
                 elif op == "LOAD_NAME":
                     if arg in frame.locals:
@@ -366,6 +397,13 @@ class VM:
                     frame.pc += 1
                 elif op == "LOAD_ATTR":
                     obj = stack.pop()
+                    if type(obj) in _SIMPLE_TYPES:
+                        try:
+                            stack.append(getattr(obj, arg))
+                            frame.pc += 1
+                            continue
+                        except AttributeError:
+                            pass
                     stack.append(values.get_attr(self, obj, arg))
                     frame.pc += 1
                 elif op == "STORE_ATTR":
@@ -380,7 +418,17 @@ class VM:
                 elif op == "BINOP":
                     right = stack.pop()
                     left = stack.pop()
-                    stack.append(values.binop(self, left, arg, right))
+                    if type(left) is type(right) and type(left) in _NUM_STR_TYPES:
+                        if arg == "add":
+                            stack.append(left + right)
+                        elif arg == "sub":
+                            stack.append(left - right)
+                        elif arg == "mul":
+                            stack.append(left * right)
+                        else:
+                            stack.append(values.binop(self, left, arg, right))
+                    else:
+                        stack.append(values.binop(self, left, arg, right))
                     frame.pc += 1
                 elif op == "UNARY":
                     stack.append(values.unary(self, arg, stack.pop()))
@@ -392,6 +440,14 @@ class VM:
                     if n:
                         del stack[-n:]
                     left = stack.pop()
+                    if n == 1 and type(left) in _SIMPLE_TYPES:
+                        right = comparators[0]
+                        if type(right) in _SIMPLE_TYPES:
+                            fast = _fast_compare(ops[0], left, right)
+                            if fast is not None:
+                                stack.append(fast)
+                                frame.pc += 1
+                                continue
                     result = True
                     previous = left
                     for opname, right in zip(ops, comparators):
@@ -462,12 +518,26 @@ class VM:
                 elif op == "SUBSCR":
                     key = stack.pop()
                     container = stack.pop()
+                    if type(container) in (dict, list, tuple, str, bytes, bytearray):
+                        try:
+                            stack.append(container[key])
+                            frame.pc += 1
+                            continue
+                        except (KeyError, IndexError, TypeError):
+                            pass
                     stack.append(values.subscript(self, container, key))
                     frame.pc += 1
                 elif op == "STORE_SUBSCR":
                     key = stack.pop()
                     container = stack.pop()
                     value = stack.pop()
+                    if type(container) in (dict, list):
+                        try:
+                            container[key] = value
+                            frame.pc += 1
+                            continue
+                        except (KeyError, IndexError, TypeError):
+                            pass
                     values.store_subscript(self, container, key, value)
                     frame.pc += 1
                 elif op == "DELETE_SUBSCR":
@@ -482,12 +552,14 @@ class VM:
                 elif op == "CALL" or op == "CALL_EX":
                     if op == "CALL":
                         npos, kw_index = arg
-                        names = frame.code.consts[kw_index] if kw_index is not None else ()
+                        names = consts[kw_index] if kw_index is not None else ()
                         nkw = len(names)
-                        kwvalues = stack[-nkw:] if nkw else []
                         if nkw:
+                            kwvalues = stack[-nkw:]
                             del stack[-nkw:]
-                        kwargs = dict(zip(names, kwvalues))
+                            kwargs = dict(zip(names, kwvalues))
+                        else:
+                            kwargs = _EMPTY_DICT
                         args = stack[-npos:] if npos else []
                         if npos:
                             del stack[-npos:]
@@ -502,7 +574,7 @@ class VM:
                         continue
                     stack.append(result)
                 elif op == "MAKE_FUNCTION":
-                    subcode, param_names, vararg, kwarg, n_defaults = frame.code.consts[arg]
+                    subcode, param_names, vararg, kwarg, n_defaults = consts[arg]
                     defaults = tuple(stack[-n_defaults:]) if n_defaults else ()
                     if n_defaults:
                         del stack[-n_defaults:]
@@ -510,7 +582,7 @@ class VM:
                                             vararg, kwarg, closure=frame))
                     frame.pc += 1
                 elif op == "MAKE_CLASS":
-                    name, n_bases, body_code, has_meta = frame.code.consts[arg]
+                    name, n_bases, body_code, has_meta = consts[arg]
                     metaclass = stack.pop() if has_meta else None
                     bases = stack[-n_bases:] if n_bases else []
                     if n_bases:
@@ -682,7 +754,7 @@ class VM:
                     frame.pc += 1
                 elif op == "FORMAT_VALUE":
                     conversion, spec_index = arg
-                    spec = frame.code.consts[spec_index] if spec_index is not None else None
+                    spec = consts[spec_index] if spec_index is not None else None
                     stack.append(values.format_value(self, stack.pop(), conversion, spec))
                     frame.pc += 1
                 elif op == "POP_TOP":
@@ -695,18 +767,26 @@ class VM:
                     frame.pc = arg
                 elif op == "POP_JUMP_IF_FALSE":
                     value = stack.pop()
-                    frame.pc = arg if not values.truthy(self, value) else frame.pc + 1
+                    if type(value) in _SIMPLE_TYPES:
+                        falsey = not value
+                    else:
+                        falsey = not values.truthy(self, value)
+                    frame.pc = arg if falsey else frame.pc + 1
                 elif op == "POP_JUMP_IF_TRUE":
                     value = stack.pop()
                     frame.pc = arg if values.truthy(self, value) else frame.pc + 1
                 elif op == "JUMP_IF_FALSE_OR_POP":
-                    if not values.truthy(self, stack[-1]):
+                    top = stack[-1]
+                    falsey = (not top) if type(top) in _SIMPLE_TYPES else (not values.truthy(self, top))
+                    if falsey:
                         frame.pc = arg
                     else:
                         stack.pop()
                         frame.pc += 1
                 elif op == "JUMP_IF_TRUE_OR_POP":
-                    if values.truthy(self, stack[-1]):
+                    top = stack[-1]
+                    truthy = bool(top) if type(top) in _SIMPLE_TYPES else values.truthy(self, top)
+                    if truthy:
                         frame.pc = arg
                     else:
                         stack.pop()
@@ -733,7 +813,7 @@ class VM:
                         continue
                     return result
                 elif op == "RETURN_CONST":
-                    result = frame.code.consts[arg]
+                    result = consts[arg]
                     frames.pop()
                     self.call_stack.pop()
                     if frames:
