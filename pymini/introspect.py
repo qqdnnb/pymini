@@ -35,6 +35,8 @@ TYPE_METHODS = {
     "float": _host_attrs(float),
     "file": {"read", "readline", "readlines", "write", "writelines", "close",
              "flush", "seek", "tell"},
+    "bytes": _host_attrs(bytes),
+    "bytearray": _host_attrs(bytearray),
 }
 
 _COMMON_METHODS = set()

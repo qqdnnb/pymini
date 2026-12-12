@@ -46,7 +46,9 @@
 | `global`、`nonlocal`、`del` | 支持 |
 | `import` / `from ... import` / `as` / `*` | 支持 |
 | 装饰器（函数、类、带参数、叠加） | 支持 |
-| `match/case`、`async/await`、`with (...)` 括号多上下文、相对导入 | 未实现（明确报错） |
+| `match/case`（字面量/序列/映射/类/或/捕获/守卫/as） | 支持 |
+| 相对导入 `from .x` / `from ..pkg` | 支持 |
+| `async/await`、`with (...)` 括号多上下文 | 未实现（明确报错） |
 
 表达式：括号、调用（含 `*`/`**` 展开）、属性、下标与切片、全部一元/二元/比较/布尔运算、
 链式比较、条件表达式、lambda、四种推导式、f-string、`await`（未实现）。
@@ -100,9 +102,9 @@
 
 会被测试覆盖、且**故意不做到**的行为：
 
-1. `async`/`await`、事件循环、`match/case`、`__slots__` 实际生效、元类定制。
-2. `b"bytes"` 字面量、`bytearray`、`memoryview`。
-3. 生成器 `send()`/`throw()`/`close()`；`yield from` 的值固定为 `None`。
+1. `async`/`await`、事件循环；metaclass 为简化版（不校验是否继承 `type`）。
+2. `b"bytes"` 与 `bytearray` 已支持（`memoryview` 未实现）。
+3. 生成器 `send()`/`throw()`/`close()` 已支持；`yield from` 的返回值仍固定为 `None`。
 4. f-string 支持动态宽度（`f"{x:>{w}}"`），更复杂的嵌套说明符仍有限。
 5. `except*`（异常组）未实现；`raise ... from`、`__cause__`/`__context__` 已支持。
 6. `with` 体内 `return`/`break` 会触发 `__exit__`（已对齐）。

@@ -69,6 +69,9 @@ SNIPPETS = [
     'def f():\n    pass\nprint(f())',
     'def f(x):\n    return x * 2\nprint(f(f(3)))',
     'def greet(name="world"):\n    return "hello " + name\nprint(greet(), greet("you"))',
+    # match / case
+    'def f(v):\n    match v:\n        case 0:\n            return "zero"\n        case [a, b]:\n            return f"seq {a} {b}"\n        case {"k": x}:\n            return f"map {x}"\n        case _:\n            return "other"\nfor v in [0, [1, 2], {"k": 3}, "s"]:\n    print(f(v))',
+    'def g(v):\n    match v:\n        case [a, *rest] if a > 0:\n            return (a, rest)\n        case _:\n            return None\nprint(g([1, 2, 3]), g([-1]))',
     # 条件表达式
     'x = 5\nprint("big" if x > 3 else "small")',
     'print(1 if 0 else 2 if 0 else 3)',

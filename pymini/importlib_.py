@@ -85,6 +85,23 @@ class ImportSystem:
                 wrapped.dict[key] = value
         return wrapped
 
+    def import_relative(self, level, module, frame):
+        package = frame.globals.get("__package__")
+        if package is None:
+            full_name = frame.globals.get("__name__", "")
+            package = full_name.rpartition(".")[0] if "." in full_name else ""
+        parts = [part for part in package.split(".") if part]
+        drop = level - 1
+        if drop > len(parts):
+            raise PyRuntimeError("attempted relative import beyond top-level package",
+                                 kind="ImportError")
+        base = ".".join(parts[:len(parts) - drop]) if drop else ".".join(parts)
+        absolute = f"{base}.{module}" if base and module else (base or module)
+        if not absolute:
+            raise PyRuntimeError("attempted relative import with no known parent package",
+                                 kind="ImportError")
+        return self.import_module(absolute)
+
     def import_from(self, module, name):
         try:
             return values.get_attr(self.vm, module, name)
@@ -122,6 +139,7 @@ class ImportSystem:
         module = PyModule(name, path)
         module.dict["__name__"] = "__main__"
         module.dict["__file__"] = path
+        module.dict["__package__"] = name.rpartition(".")[0]
         self.modules[name] = module
         tokens = lexer.tokenize(source, path)
         tree = parser.parse(tokens, path, source)
@@ -139,6 +157,8 @@ class ImportSystem:
             raise PyRuntimeError(f"{type(exc).__name__}: {exc}", kind="OSError") from None
 
         module = PyModule(name, path)
+        module.dict["__package__"] = (name if path.endswith("__init__.py")
+                                      else name.rpartition(".")[0])
         self.modules[name] = module  # 先登记，支持循环导入
         tokens = lexer.tokenize(source, path)
         tree = parser.parse(tokens, path, source)

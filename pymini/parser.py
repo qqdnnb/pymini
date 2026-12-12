@@ -109,6 +109,8 @@ class Parser:
 
     def parse_statement(self):
         tok = self.peek()
+        if self._looks_like_match():
+            return [self.parse_match()]
         if tok.is_op("@"):
             decorators = []
             while self.at("OP") and self.peek().value == "@":
@@ -632,16 +634,27 @@ class Parser:
 
     def parse_import_from(self):
         tok = self.advance()  # from
-        if self.at("OP") and self.peek().value == ".":
-            self.unsupported(tok, "相对导入 from . import ...", 7)
-        module = self.parse_dotted_name()
+        level = 0
+        while True:
+            if self.at("OP") and self.peek().value == ".":
+                self.advance()
+                level += 1
+                continue
+            if self.at("OP") and self.peek().value == "...":
+                self.advance()
+                level += 3
+                continue
+            break
+        module = ""
+        if not self.at_kw("import"):
+            module = self.parse_dotted_name()
         if not self.at_kw("import"):
             self.error(self.peek(), "expected 'import'")
         self.advance()
         if self.at("OP") and self.peek().value == "*":
             self.advance()
             self._end_of_line()
-            return nodes.ImportFrom(module, None, tok.line)
+            return nodes.ImportFrom(module, None, tok.line, level)
         names = []
         while True:
             name = self.expect("NAME", msg="expected name to import").value
@@ -655,7 +668,176 @@ class Parser:
                 continue
             break
         self._end_of_line()
-        return nodes.ImportFrom(module, names, tok.line)
+        return nodes.ImportFrom(module, names, tok.line, level)
+
+    # ------------------------------------------------------------ match/case
+    def _looks_like_match(self):
+        """match 是软关键字：`match x:` 才算语句，`match = 1` 还是赋值。"""
+        tok = self.peek()
+        if tok.kind != "NAME" or tok.value != "match":
+            return False
+        depth = 0
+        index = self.pos + 1
+        while index < len(self.toks):
+            item = self.toks[index]
+            if item.is_op("(", "[", "{"):
+                depth += 1
+            elif item.is_op(")", "]", "}"):
+                depth -= 1
+            elif depth == 0 and item.is_op("="):
+                return False
+            elif depth == 0 and item.is_op(":"):
+                return True
+            elif item.kind in ("NEWLINE", "EOF"):
+                return False
+            index += 1
+        return False
+
+    def parse_match(self):
+        tok = self.advance()  # match
+        subject = self.parse_testlist()
+        self.expect("OP", ":", "expected ':' after match subject")
+        self.expect("NEWLINE", msg="match 后面需要换行和缩进")
+        if not self.at("INDENT"):
+            self.error(self.peek(), "expected an indented block after match")
+        self.advance()
+        cases = []
+        self._skip_newlines()
+        while not self.at("DEDENT"):
+            ctok = self.peek()
+            if not (ctok.kind == "NAME" and ctok.value == "case"):
+                self.error(ctok, "match 块里只能写 case")
+            self.advance()
+            pattern = self.parse_pattern()
+            guard = None
+            if self.at_kw("if"):
+                self.advance()
+                guard = self.parse_expression()
+            body = self.parse_block()
+            cases.append(nodes.Case(pattern, guard, body, ctok.line))
+            self._skip_newlines()
+        self.advance()  # DEDENT
+        if not cases:
+            self.error(tok, "match 至少需要一个 case")
+        return nodes.Match(subject, cases, tok.line)
+
+    def parse_pattern(self):
+        pattern = self.parse_pattern_or()
+        if self.at_kw("as"):
+            self.advance()
+            name = self.expect("NAME", msg="expected name after 'as'")
+            return ("as", pattern, name.value)
+        return pattern
+
+    def parse_pattern_or(self):
+        first = self.parse_pattern_term()
+        if not self.at("OP") or self.peek().value != "|":
+            return first
+        alternatives = [first]
+        while self.at("OP") and self.peek().value == "|":
+            self.advance()
+            alternatives.append(self.parse_pattern_term())
+        return ("or", alternatives)
+
+    def parse_pattern_term(self):
+        tok = self.peek()
+        if tok.kind in ("NUMBER", "STRING"):
+            self.advance()
+            return ("literal", tok.literal)
+        if tok.kind == "KEYWORD" and tok.value in ("True", "False", "None"):
+            self.advance()
+            return ("literal", {"True": True, "False": False, "None": None}[tok.value])
+        if tok.is_op("["):
+            self.advance()
+            items, rest = [], None
+            while not (self.at("OP") and self.peek().value == "]"):
+                if self.at("OP") and self.peek().value == "*":
+                    star = self.advance()
+                    name = self.expect("NAME", msg="expected name after '*'")
+                    rest = name.value
+                else:
+                    items.append(self.parse_pattern())
+                if self.at("OP") and self.peek().value == ",":
+                    self.advance()
+                    continue
+                break
+            self.expect("OP", "]", "expected ']'")
+            return ("seq", items, rest)
+        if tok.is_op("("):
+            self.advance()
+            if self.at("OP") and self.peek().value == ")":
+                self.advance()
+                return ("seq", [], None)
+            first = self.parse_pattern()
+            if self.at("OP") and self.peek().value == ")":
+                self.advance()
+                return first
+            items = [first]
+            rest = None
+            while self.at("OP") and self.peek().value == ",":
+                self.advance()
+                if self.at("OP") and self.peek().value == ")":
+                    break
+                if self.at("OP") and self.peek().value == "*":
+                    self.advance()
+                    name = self.expect("NAME", msg="expected name after '*'")
+                    rest = name.value
+                else:
+                    items.append(self.parse_pattern())
+            self.expect("OP", ")", "expected ')'")
+            return ("seq", items, rest)
+        if tok.is_op("{"):
+            self.advance()
+            pairs = []
+            rest = None
+            while not (self.at("OP") and self.peek().value == "}"):
+                if self.at("OP") and self.peek().value == "**":
+                    self.advance()
+                    name = self.expect("NAME", msg="expected name after '**'")
+                    rest = name.value
+                else:
+                    key_tok = self.peek()
+                    if key_tok.kind not in ("STRING", "NUMBER"):
+                        self.error(key_tok, "映射模式的键必须是字面量")
+                    self.advance()
+                    self.expect("OP", ":", "expected ':' in mapping pattern")
+                    pairs.append((key_tok.literal, self.parse_pattern()))
+                if self.at("OP") and self.peek().value == ",":
+                    self.advance()
+                    continue
+                break
+            self.expect("OP", "}", "expected '}'")
+            return ("map", pairs, rest)
+        if tok.kind == "NAME":
+            self.advance()
+            name = tok.value
+            path = [name]
+            while self.at("OP") and self.peek().value == ".":
+                self.advance()
+                path.append(self.expect("NAME", msg="expected name after '.'").value)
+            if self.at("OP") and self.peek().value == "(":
+                self.advance()
+                positional = []
+                keywords = {}
+                while not (self.at("OP") and self.peek().value == ")"):
+                    if self.at("NAME") and self.peek(1).is_op("="):
+                        key_tok = self.advance()
+                        self.advance()
+                        keywords[key_tok.value] = self.parse_pattern()
+                    else:
+                        positional.append(self.parse_pattern())
+                    if self.at("OP") and self.peek().value == ",":
+                        self.advance()
+                        continue
+                    break
+                self.expect("OP", ")", "expected ')'")
+                return ("class", ".".join(path), positional, keywords)
+            if len(path) > 1:
+                return ("value", ".".join(path))
+            if name == "_":
+                return ("wildcard",)
+            return ("capture", name)
+        self.error(tok, "无法识别的模式")
 
     def parse_try(self):
         tok = self.advance()  # try
@@ -714,13 +896,20 @@ class Parser:
         tok = self.advance()  # class
         name = self.expect("NAME", msg="expected class name")
         bases = []
+        metaclass = None
         if self.at("OP") and self.peek().value == "(":
             self.advance()
             if not (self.at("OP") and self.peek().value == ")"):
                 while True:
                     if self.at("NAME") and self.peek(1).is_op("="):
-                        self.unsupported(self.peek(), "类定义里的关键字参数", 6)
-                    bases.append(self.parse_expression())
+                        if self.peek().value == "metaclass":
+                            self.advance()
+                            self.advance()
+                            metaclass = self.parse_expression()
+                        else:
+                            self.unsupported(self.peek(), "类定义里的关键字参数", 6)
+                    else:
+                        bases.append(self.parse_expression())
                     if self.at("OP") and self.peek().value == ",":
                         self.advance()
                         if self.at("OP") and self.peek().value == ")":
@@ -729,7 +918,7 @@ class Parser:
                     break
             self.expect("OP", ")", "expected ')' after class bases")
         body = self.parse_block()
-        return nodes.ClassDef(name.value, bases, body, tok.line)
+        return nodes.ClassDef(name.value, bases, body, tok.line, (), metaclass)
 
     def parse_with(self):
         tok = self.advance()  # with

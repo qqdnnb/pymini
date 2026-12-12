@@ -484,11 +484,8 @@ class Lexer:
             j += 1
         if j >= self.n or self.src[j] not in "'\"":
             return None
-        if "b" in letters.lower():
-            raise UnsupportedFeature(
-                "b'' 字节串还没实现（计划在节点 3）",
-                self.filename, self.line, self._col(), line_of(self.src, self.line),
-            )
+        if "b" in letters.lower() and "f" in letters.lower():
+            self._error("bf/br 组合暂不支持")
         if len(set(letters.lower())) > 1 or len(letters) > 2:
             self._error("invalid string prefix")
         return letters.lower(), self.src[j]
@@ -568,6 +565,13 @@ class Lexer:
                         else "unterminated string literal", line=start_line, col=col)
 
         text = "".join(chars)
+        if "b" in prefix:
+            try:
+                literal = text.encode("latin-1")
+            except UnicodeEncodeError:
+                self._error("bytes 只能包含 ASCII 字符或用转义写")
+            self._emit("STRING", text, col=col, literal=literal)
+            return
         self._emit("STRING", text, col=col, literal=text)
 
 

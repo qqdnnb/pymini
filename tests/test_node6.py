@@ -67,6 +67,10 @@ SNIPPETS = [
     'x = 5\nprint(f"{x=}")',
     'print(f"{ "内嵌" + "串" }")' if False else 'print(f"{[1, 2][0]}")',
     'print(f"结果 {len([1, 2, 3])} 个")',
+    # 生成器 send/throw/close
+    'def g():\n    got = yield 1\n    print("got", got)\n    yield 2\ngen = g()\nprint(next(gen))\nprint(gen.send("hi"))',
+    'def g():\n    try:\n        yield 1\n    except ValueError as err:\n        yield ("caught", str(err))\ngen = g()\nprint(next(gen))\nprint(gen.throw(ValueError("bad")))',
+    'def h():\n    yield 1\n    yield 2\nx = h()\nprint(next(x))\nx.close()\ntry:\n    next(x)\nexcept StopIteration:\n    print("closed")',
     # f-string 动态宽度
     'width = 8\nprint(f"[{3.14159:>{width}.2f}]")',
     'w = 6\nname = "ab"\nprint(f"[{name:^{w}}]", f"{1+1:0{w}d}")',

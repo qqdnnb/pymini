@@ -84,6 +84,7 @@ class ClassDef:
     body: list
     line: int = 0
     decorators: tuple = ()
+    metaclass: object = None
 
 
 @dataclass
@@ -118,6 +119,21 @@ class Assert:
 
 
 @dataclass
+class Case:
+    pattern: object
+    guard: object
+    body: list
+    line: int = 0
+
+
+@dataclass
+class Match:
+    subject: object
+    cases: list
+    line: int = 0
+
+
+@dataclass
 class Import:
     names: list
     line: int = 0
@@ -128,6 +144,7 @@ class ImportFrom:
     module: str
     names: list
     line: int = 0
+    level: int = 0
 
 
 @dataclass

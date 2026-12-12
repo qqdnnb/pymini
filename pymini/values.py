@@ -222,11 +222,12 @@ def _c3_merge(*seqs):
 
 
 class PyClass:
-    __slots__ = ("name", "bases", "attrs", "mro", "module")
+    __slots__ = ("name", "bases", "attrs", "mro", "module", "metaclass")
 
     def __init__(self, name, bases=(), attrs=None):
         self.name = name
         self.module = None
+        self.metaclass = None
         self.attrs = dict(attrs or {})
         bases = tuple(bases)
         if not bases and name != "object":
@@ -329,6 +330,7 @@ EXCEPTION_TREE = [
     ("ImportError", "Exception"), ("ModuleNotFoundError", "ImportError"),
     ("OSError", "Exception"), ("IOError", "OSError"),
     ("KeyboardInterrupt", "BaseException"), ("SystemExit", "BaseException"),
+    ("GeneratorExit", "BaseException"),
 ]
 EXCEPTION_CLASSES = {}
 for _name, _base in EXCEPTION_TREE:
@@ -464,6 +466,26 @@ def get_attr(vm, obj, name):
         raise PyRuntimeError(f"{type(exc).__name__}: {exc}", kind=type(exc).__name__) from None
 
 
+def instance_slots(cls):
+    """收集 __slots__；没定义过返回 None（表示没有限制）。"""
+    names = set()
+    restricted = False
+    for base in cls.mro:
+        slots = base.attrs.get("__slots__", MISSING)
+        if slots is MISSING:
+            continue
+        restricted = True
+        if isinstance(slots, str):
+            names.add(slots)
+        else:
+            try:
+                for item in slots:
+                    names.add(item)
+            except TypeError:
+                pass
+    return names if restricted else None
+
+
 def set_attr(vm, obj, name, value):
     if isinstance(obj, PyInstance):
         descriptor = obj.cls.lookup(name)
@@ -472,6 +494,11 @@ def set_attr(vm, obj, name, value):
                 raise PyRuntimeError("can't set attribute", kind="AttributeError")
             vm.invoke(descriptor.fset, [obj, value])
             return
+        slots = instance_slots(obj.cls)
+        if slots is not None and name not in slots:
+            raise PyRuntimeError(
+                hints.with_hint(f"'{obj.cls.name}' object has no attribute '{name}'",
+                                name, slots), kind="AttributeError")
         obj.dict[name] = value
         return
     if isinstance(obj, PyClass):
@@ -779,32 +806,205 @@ def str_value(vm, v):
 
 
 class PyGenerator:
-    """生成器：包着一个可挂起的 Frame，每次 __next__ 从上次停的地方继续。"""
+    """生成器：包着一个可挂起的 Frame；支持 next/send/throw/close。"""
 
-    __slots__ = ("vm", "frame", "exhausted", "name")
+    __slots__ = ("vm", "frame", "exhausted", "name", "started", "awaiting")
 
     def __init__(self, vm, frame, name="<genexpr>"):
         self.vm = vm
         self.frame = frame
         self.exhausted = False
+        self.started = False
+        self.awaiting = False
         self.name = name
 
     def __iter__(self):
         return self
 
     def __next__(self):
+        return self.send(None)
+
+    def send(self, value):
         if self.exhausted:
             raise StopIteration
-        result = self.vm._execute([self.frame])
+        if not self.started and value is not None:
+            raise PyRuntimeError("can't send non-None value to a just-started generator",
+                                 kind="TypeError")
+        self.started = True
+        if self.awaiting:
+            self.frame.stack.append(value)
+            self.awaiting = False
+        try:
+            result = self.vm._execute([self.frame])
+        except BaseException:
+            self.exhausted = True
+            raise
         if isinstance(result, tuple) and len(result) == 2 and result[0] is YIELDED:
+            self.awaiting = True
             return result[1]
         self.exhausted = True
-        raise StopIteration
+        raise StopIteration(None if result is None else result)
+
+    def throw(self, exc):
+        if self.exhausted:
+            raise StopIteration
+        if isinstance(exc, PyClass):
+            instance = instantiate(self.vm, exc, [], {})
+        elif isinstance(exc, PyInstance):
+            instance = exc
+        elif isinstance(exc, Exception):
+            instance = error_to_instance(exc) if not isinstance(exc, PyError) else error_to_instance(exc)
+        else:
+            instance = make_exception("RuntimeError", (str(exc),))
+        self.started = True
+        self.awaiting = False
+        self.frame.inject = instance
+        try:
+            result = self.vm._execute([self.frame])
+        except BaseException:
+            self.exhausted = True
+            raise
+        if isinstance(result, tuple) and len(result) == 2 and result[0] is YIELDED:
+            self.awaiting = True
+            return result[1]
+        self.exhausted = True
+        raise StopIteration(None if result is None else result)
+
+    def close(self):
+        if self.exhausted or not self.started:
+            self.exhausted = True
+            return
+        instance = make_exception("GeneratorExit")
+        self.awaiting = False
+        self.frame.inject = instance
+        try:
+            result = self.vm._execute([self.frame])
+        except PyError:
+            self.exhausted = True
+            return
+        except BaseException:
+            self.exhausted = True
+            raise
+        self.exhausted = True
+        if isinstance(result, tuple) and len(result) == 2 and result[0] is YIELDED:
+            raise PyRuntimeError("generator ignored GeneratorExit", kind="RuntimeError")
 
     def __repr__(self):
         return f"<generator object {self.name} at 0x{id(self):x}>"
 
     __str__ = __repr__
+
+
+# ---------------------------------------------------------------- 模式匹配
+def isinstance_of(value, cls):
+    if not isinstance(cls, PyClass):
+        return False
+    if isinstance(value, PyInstance):
+        return cls in value.cls.mro
+    if isinstance(value, PyClass):
+        return cls.name == "type" or cls is OBJECT
+    primitive = PRIMITIVE_CLASSES.get(type(value))
+    if primitive is not None and (primitive is cls or cls in primitive.mro):
+        return True
+    return cls is OBJECT
+
+
+def _merge_bindings(target, extra):
+    if extra:
+        target.update(extra)
+
+
+def match_pattern(vm, subject, spec):
+    """返回值：成功时给绑定字典，失败给 None。"""
+    kind = spec[0]
+    if kind == "wildcard":
+        return {}
+    if kind == "capture":
+        return {spec[1]: subject}
+    if kind == "literal":
+        return {} if compare(vm, subject, "eq", spec[1]) else None
+    if kind == "or":
+        for alternative in spec[1]:
+            result = match_pattern(vm, subject, alternative)
+            if result is not None:
+                return result
+        return None
+    if kind == "as":
+        result = match_pattern(vm, subject, spec[1])
+        if result is None:
+            return None
+        result[spec[2]] = subject
+        return result
+    if kind == "value":
+        target = vm.resolve_name(spec[1])
+        return {} if compare(vm, subject, "eq", target) else None
+    if kind == "seq":
+        items = spec[1]
+        rest_name = spec[2]
+        if isinstance(subject, (str, bytes, bytearray, dict, set, frozenset)) or isinstance(subject, PyInstance):
+            return None
+        if not isinstance(subject, (list, tuple, range)):
+            return None
+        if rest_name is None and len(subject) != len(items):
+            return None
+        if rest_name is not None and len(subject) < len(items):
+            return None
+        bindings = {}
+        for pattern, value in zip(items, subject):
+            result = match_pattern(vm, value, pattern)
+            if result is None:
+                return None
+            _merge_bindings(bindings, result)
+        if rest_name is not None:
+            bindings[rest_name] = list(subject[len(items):])
+        return bindings
+    if kind == "map":
+        pairs = spec[1]
+        rest_name = spec[2]
+        if not isinstance(subject, dict):
+            return None
+        bindings = {}
+        used = set()
+        for key, pattern in pairs:
+            if key not in subject:
+                return None
+            result = match_pattern(vm, subject[key], pattern)
+            if result is None:
+                return None
+            _merge_bindings(bindings, result)
+            used.add(key)
+        if rest_name is not None:
+            bindings[rest_name] = {k: v for k, v in subject.items() if k not in used}
+        return bindings
+    if kind == "class":
+        name, positional, keywords = spec[1], spec[2], spec[3]
+        cls = vm.resolve_type(name)
+        if not isinstance(cls, PyClass):
+            raise PyRuntimeError(f"类模式需要类，得到 '{typename(cls)}'", kind="TypeError")
+        if not isinstance_of(subject, cls):
+            return None
+        bindings = {}
+        if positional:
+            match_args = cls.lookup("__match_args__")
+            if match_args is MISSING:
+                raise PyRuntimeError(
+                    f"{cls.name}() accepts 0 positional sub-patterns", kind="TypeError")
+            names = tuple(match_args)
+            if len(positional) > len(names):
+                raise PyRuntimeError(
+                    f"too many positional patterns for {cls.name}", kind="TypeError")
+            for pattern, attr in zip(positional, names):
+                result = match_pattern(vm, get_attr(vm, subject, attr), pattern)
+                if result is None:
+                    return None
+                _merge_bindings(bindings, result)
+        for key, pattern in keywords.items():
+            result = match_pattern(vm, get_attr(vm, subject, key), pattern)
+            if result is None:
+                return None
+            _merge_bindings(bindings, result)
+        return bindings
+    raise PyRuntimeError(f"未知模式 {kind!r}", kind="SystemError")
 
 
 # ---------------------------------------------------------------- 异常

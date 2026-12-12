@@ -23,6 +23,46 @@ def _docstring(body):
     return None
 
 
+def _pattern_names(spec):
+    kind = spec[0]
+    if kind == "capture":
+        return [spec[1]]
+    if kind == "as":
+        names = _pattern_names(spec[1])
+        if spec[2] not in names:
+            names.append(spec[2])
+        return names
+    if kind == "or":
+        names = []
+        for alternative in spec[1]:
+            for name in _pattern_names(alternative):
+                if name not in names:
+                    names.append(name)
+        return names
+    if kind == "seq":
+        names = []
+        for item in spec[1]:
+            names.extend(name for name in _pattern_names(item) if name not in names)
+        if spec[2] and spec[2] not in names:
+            names.append(spec[2])
+        return names
+    if kind == "map":
+        names = []
+        for _key, pattern in spec[1]:
+            names.extend(name for name in _pattern_names(pattern) if name not in names)
+        if spec[2] and spec[2] not in names:
+            names.append(spec[2])
+        return names
+    if kind == "class":
+        names = []
+        for pattern in spec[2]:
+            names.extend(name for name in _pattern_names(pattern) if name not in names)
+        for pattern in spec[3].values():
+            names.extend(name for name in _pattern_names(pattern) if name not in names)
+        return names
+    return []
+
+
 class Compiler:
     def __init__(self, filename="<string>", name="<module>", return_last_expr=False):
         self.filename = filename
@@ -84,12 +124,14 @@ class Compiler:
             self.compile_class(s)
         elif isinstance(s, nodes.With):
             self.compile_with(s)
+        elif isinstance(s, nodes.Match):
+            self.compile_match(s)
         elif isinstance(s, nodes.Import):
             for module, asname in s.names:
                 self.code.emit("IMPORT_NAME", (module, True), line)
                 self.emit_store_name(asname or module.split(".")[0], line)
         elif isinstance(s, nodes.ImportFrom):
-            self.code.emit("IMPORT_NAME", (s.module, False), line)
+            self.code.emit("IMPORT_NAME", (s.module, False, s.level), line)
             if s.names is None:
                 self.code.emit("IMPORT_STAR", line=line)
             else:
@@ -328,7 +370,10 @@ class Compiler:
         body.code.emit("RETURN_LOCALS", line=line)
         for base in s.bases:
             self.expr(base)
-        meta = (s.name, len(s.bases), body.code)
+        has_meta = s.metaclass is not None
+        if has_meta:
+            self.expr(s.metaclass)
+        meta = (s.name, len(s.bases), body.code, has_meta)
         self.code.emit("MAKE_CLASS", self.code.add_const(meta), line)
         self.apply_decorators(s.decorators, line)
         self.emit_store_name(s.name, line)
@@ -440,6 +485,7 @@ class Compiler:
             else:  # generator：yield 掉元素，栈里只剩迭代器
                 sub.expr(elt)
                 sub.code.emit("YIELD_VALUE", line=line)
+                sub.code.emit("POP_TOP", line=line)
 
         sub.compile_comp_loops(generators, 0, emit_value, line)
         if kind == "gen":
@@ -473,6 +519,30 @@ class Compiler:
             self.code.patch(jump, start)
         self.code.emit("JUMP", start, line)
         self.code.patch(forjmp, len(self.code.instrs))
+
+    def compile_match(self, s):
+        line = s.line
+        self.expr(s.subject)
+        self.emit_store_name(".match", line)
+        end_jumps = []
+        for case in s.cases:
+            names = tuple(_pattern_names(case.pattern))
+            self.code.emit("LOAD_NAME", ".match", line)
+            self.code.emit("MATCH_BIND", (case.pattern, names), line)
+            jfalse = self.code.emit("POP_JUMP_IF_FALSE", None, line)
+            guard_jumps = []
+            if case.guard is not None:
+                self.expr(case.guard)
+                guard_jumps.append(self.code.emit("POP_JUMP_IF_FALSE", None, line))
+            self.compile_block(case.body)
+            end_jumps.append(self.code.emit("JUMP", None, line))
+            target = len(self.code.instrs)
+            self.code.patch(jfalse, target)
+            for jump in guard_jumps:
+                self.code.patch(jump, target)
+        end = len(self.code.instrs)
+        for jump in end_jumps:
+            self.code.patch(jump, end)
 
     def compile_try(self, s):
         line = s.line
@@ -632,8 +702,7 @@ class Compiler:
                 self.code.emit("LOAD_CONST", self.code.add_const(None), line)
             else:
                 self.expr(e.value)
-            self.code.emit("YIELD_VALUE", line=line)
-            self.code.emit("LOAD_CONST", self.code.add_const(None), line)
+            self.code.emit("YIELD_VALUE", line=line)  # 恢复时 VM 会把 send 的值压栈
         elif isinstance(e, nodes.YieldFrom):
             if not self.in_function:
                 raise PySyntaxError("'yield' outside function", self.filename, line)
@@ -643,6 +712,7 @@ class Compiler:
             start = len(self.code.instrs)
             forjmp = self.code.emit("FOR_ITER", None, line)
             self.code.emit("YIELD_VALUE", line=line)
+            self.code.emit("POP_TOP", line=line)  # 丢掉 send 进来的值
             self.code.emit("JUMP", start, line)
             self.code.patch(forjmp, len(self.code.instrs))
             self.code.emit("LOAD_CONST", self.code.add_const(None), line)

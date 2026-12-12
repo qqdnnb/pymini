@@ -19,7 +19,7 @@ _PUSHED = object()
 
 class Frame:
     __slots__ = ("code", "globals", "locals", "stack", "pc", "name", "enclosing", "func",
-                 "line", "blocks", "current_exc")
+                 "line", "blocks", "current_exc", "inject")
 
     def __init__(self, code, globals_, locals_, enclosing=None, func=None):
         self.code = code
@@ -33,6 +33,7 @@ class Frame:
         self.line = 0
         self.blocks = []       # [{"kind": "try"/"finally", "handler": pc, "level": int}]
         self.current_exc = None
+        self.inject = None
 
 
 class VM:
@@ -106,6 +107,37 @@ class VM:
 
     def run(self, code, source=""):
         return self._execute([Frame(code, self.globals, self.globals)], source)
+
+    def resolve_name(self, path):
+        """按点号路径解析名字（类模式/值模式用）。"""
+        parts = path.split(".")
+        frame = self.current_frame()
+        name = parts[0]
+        if frame is not None and name in frame.locals:
+            value = frame.locals[name]
+        elif name in self.globals:
+            value = self.globals[name]
+        elif name in self.builtins:
+            value = self.builtins[name]
+        else:
+            raise PyRuntimeError(f"name '{name}' is not defined", kind="NameError")
+        for part in parts[1:]:
+            value = values.get_attr(self, value, part)
+        return value
+
+    def resolve_type(self, path):
+        """类模式用：把名字解析成类对象（str/int 这类内建也能用）。"""
+        from . import builtins_
+
+        obj = self.resolve_name(path)
+        if isinstance(obj, PyClass):
+            return obj
+        host = builtins_.CONVERSION_TYPES.get(obj)
+        if host is not None:
+            return values.primitive_class(host)
+        if isinstance(obj, PyInstance) and obj.cls.name == "type":
+            return obj
+        raise PyRuntimeError(f"类模式需要类，得到 '{values.typename(obj)}'", kind="TypeError")
 
     def _normalize_exception(self, value):
         """raise 的值可以是异常类、异常实例，或者（少见）裸的错。"""
@@ -201,6 +233,11 @@ class VM:
                     if self.poll():
                         raise PyRuntimeError("运行被中断", kind="KeyboardInterrupt")
                 frame = frames[-1]
+                if frame.inject is not None:
+                    injected = frame.inject
+                    frame.inject = None
+                    from .errors import PyRaised
+                    raise PyRaised(injected)
                 ins = frame.code.instrs[frame.pc]
                 line = ins.line
                 frame.line = line
@@ -209,8 +246,11 @@ class VM:
                 stack = frame.stack
 
                 if op == "IMPORT_NAME":
-                    name, want_root = arg
-                    module = self.imports.import_module(name)
+                    name, want_root, level = (arg + (0,))[:3] if len(arg) == 2 else arg
+                    if level:
+                        module = self.imports.import_relative(level, name, frame)
+                    else:
+                        module = self.imports.import_module(name)
                     if want_root and "." in name:
                         module = self.imports.import_module(name.split(".")[0])
                     stack.append(module)
@@ -467,7 +507,8 @@ class VM:
                                             vararg, kwarg, closure=frame))
                     frame.pc += 1
                 elif op == "MAKE_CLASS":
-                    name, n_bases, body_code = frame.code.consts[arg]
+                    name, n_bases, body_code, has_meta = frame.code.consts[arg]
+                    metaclass = stack.pop() if has_meta else None
                     bases = stack[-n_bases:] if n_bases else []
                     if n_bases:
                         del stack[-n_bases:]
@@ -480,6 +521,16 @@ class VM:
                     attrs = self._execute([body_frame], source)
                     cls = PyClass(name, bases, attrs)
                     cls.module = frame.globals.get("__name__")
+                    if metaclass is not None:
+                        if not isinstance(metaclass, PyClass):
+                            raise PyRuntimeError(
+                                f"metaclass 必须是类，得到 '{values.typename(metaclass)}'",
+                                kind="TypeError")
+                        cls.metaclass = metaclass
+                        initializer = metaclass.lookup("__init__")
+                        if initializer is not MISSING:
+                            self.invoke(initializer,
+                                        [cls, name, tuple(bases), dict(attrs)])
                     for value in cls.attrs.values():
                         _set_owner(value, cls)
                     stack.append(cls)
@@ -568,6 +619,18 @@ class VM:
                 elif op == "FORMAT_VALUE_DYN":
                     spec = stack.pop()
                     stack.append(values.format_value(self, stack.pop(), arg, spec))
+                    frame.pc += 1
+                elif op == "MATCH_BIND":
+                    spec, names = arg
+                    subject = stack.pop()
+                    bindings = values.match_pattern(self, subject, spec)
+                    if bindings is None:
+                        stack.append(False)
+                    else:
+                        for name in names:
+                            if name in bindings:
+                                frame.locals[name] = bindings[name]
+                        stack.append(True)
                     frame.pc += 1
                 elif op == "FORMAT_VALUE":
                     conversion, spec_index = arg

@@ -80,6 +80,22 @@ def _callable(value):
                               values.PyClass, values.PyInstance)) or callable(value)
 
 
+def _bytes(value=0, encoding=None):
+    if encoding is None:
+        if isinstance(value, str):
+            raise PyRuntimeError("string argument without an encoding", kind="TypeError")
+        return bytes(value)
+    return value.encode(encoding)
+
+
+def _bytearray(value=0, encoding=None):
+    if encoding is None:
+        if isinstance(value, str):
+            raise PyRuntimeError("string argument without an encoding", kind="TypeError")
+        return bytearray(value)
+    return bytearray(value.encode(encoding))
+
+
 def _open(path, mode="r", encoding=None, newline=None):
     return PyFile(path, mode, encoding or "utf-8")
 
@@ -309,12 +325,15 @@ SIMPLE_BUILTINS = {
     "callable": _callable, "isinstance": _isinstance, "issubclass": _issubclass,
     "property": _property, "staticmethod": _staticmethod, "classmethod": _classmethod,
     "open": _open, "exit": _exit, "quit": _exit,
+    "bytes": _bytes, "bytearray": _bytearray,
 }
 
 for _name, _fn in SIMPLE_BUILTINS.items():
     _fn.__pymini_name__ = _name
 
-CONVERSION_TYPES.update({_int: int, _float: float, SIMPLE_BUILTINS["bool"]: bool})
+CONVERSION_TYPES.update({_int: int, _float: float, SIMPLE_BUILTINS["bool"]: bool,
+                         SIMPLE_BUILTINS["bytes"]: bytes,
+                         SIMPLE_BUILTINS["bytearray"]: bytearray})
 
 _CURRENT = {"vm": None}
 

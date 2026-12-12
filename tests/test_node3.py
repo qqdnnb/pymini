@@ -73,6 +73,10 @@ SNIPPETS = [
     'print(sorted(["bb", "a", "ccc"], reverse=True))',
     # 字符串下标与切片
     'print("abcdef"[1], "abcdef"[1:3], "abcdef"[::-1], "abc"[3:])',
+    # bytes / bytearray
+    'print(b"hi", len(b"hi"), b"hi"[0], b"hi"[::-1])',
+    'print(b"a" + b"b", b"x" * 3, bytes([65, 66]), bytearray(b"ab"))',
+    'print(b"a,b".split(b","), "hi".encode("utf-8"), b"hi".decode("utf-8"))',
     # 迭代器内建
     'it = iter([1, 2])\nprint(next(it), next(it))',
 ]

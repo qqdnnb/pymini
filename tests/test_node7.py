@@ -128,6 +128,29 @@ class TestFileIO(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(proc.stdout, "84 ['x', 'y']\n")
 
+    def test_package_relative_imports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, "shop", "utils"))
+            files = {
+                "shop/__init__.py": "from .pricing import price\nVERSION = '1.0'\n",
+                "shop/pricing.py": "def price(x):\n    return x * 2\n",
+                "shop/utils/__init__.py": "from .helpers import shout\nNAME = 'utils'\n",
+                "shop/utils/helpers.py": "def shout(text):\n    return text.upper() + '!'\n",
+                "main.py": "from shop import price\nfrom shop.utils import NAME\n"
+                           "print(price(21), NAME)\n",
+            }
+            for path, text in files.items():
+                full = os.path.join(folder, path)
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "w", encoding="utf-8") as handle:
+                    handle.write(text)
+            mine = subprocess.run([sys.executable, PM, "main.py"], cwd=folder,
+                                  capture_output=True, text=True)
+            theirs = subprocess.run([sys.executable, "main.py"], cwd=folder,
+                                    capture_output=True, text=True)
+            self.assertEqual(mine.returncode, theirs.returncode, mine.stderr)
+            self.assertEqual(mine.stdout, theirs.stdout)
+
     def test_run_module_with_dash_m(self):
         proc = subprocess.run([sys.executable, PM, "-m", "itertools"],
                               capture_output=True, text=True, cwd=ROOT)
@@ -139,7 +162,7 @@ class TestImportErrors(unittest.TestCase):
         cases = [
             ('import nope_module', "No module named 'nope_module'"),
             ('from math import nope', "cannot import name 'nope'"),
-            ('from . import x', "NotImplementedError"),
+            ('from . import x', "relative import"),
         ]
         for src, needle in cases:
             with self.subTest(src=src):

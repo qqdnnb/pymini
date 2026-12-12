@@ -64,6 +64,8 @@ SNIPPETS = [
     'print([3, 1, 2].count(2), [1, 2, 3].index(2))',
     'print({"a": 1}.get("a"), {"a": 1}.get("z", 0))',
     'print("  x ".strip(), "abc".startswith("ab"), "ABC".lower())',
+    # __slots__
+    'class P:\n    __slots__ = ("x",)\n    def __init__(self):\n        self.x = 1\np = P()\nprint(p.x)\ntry:\n    p.y = 2\nexcept AttributeError as err:\n    print("blocked", err)',
     # 内建反射
     'class C:\n    pass\nc = C()\nprint(isinstance(c, C), type(c))',
     'class C:\n    pass\nprint(getattr(C, "nope", 42), hasattr(C, "nope"))',
@@ -100,6 +102,23 @@ class TestErrors(unittest.TestCase):
                 code, out, err = run_pymini(src)
                 self.assertEqual(code, 1, f"{src!r} 应该失败，实际输出：{out}{err}")
                 self.assertIn(needle, err)
+
+
+class TestPyminiExtras(unittest.TestCase):
+    def test_metaclass_minimal(self):
+        # pymini 的 metaclass 是简化版：不要求继承 type，构造时调用 __init__
+        source = (
+            "class Meta:\n"
+            "    def __init__(cls, name, bases, ns):\n"
+            "        cls.tag = name.lower()\n"
+            "\n"
+            "class Widget(metaclass=Meta):\n"
+            "    pass\n"
+            "print(Widget.tag)\n"
+        )
+        code, out, err = run_pymini(source)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "widget\n")
 
 
 if __name__ == "__main__":

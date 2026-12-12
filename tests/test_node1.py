@@ -74,8 +74,7 @@ ERROR_CASES = [
     ('print(1/0)', "ZeroDivisionError"),
     ('print(1 + "a")', "unsupported operand type(s) for +: 'int' and 'str'"),
     ('print("abc)', "SyntaxError"),
-    ('print(b"x")', "NotImplementedError"),
-    ('from . import x', "NotImplementedError"),
+    ('from . import x', "relative import"),
     ('async def f():\n    pass', "NotImplementedError"),
     ('print(1 2)', "SyntaxError"),
 ]

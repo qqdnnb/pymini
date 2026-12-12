@@ -30,18 +30,18 @@ pymini -c "print(1 + 2)"
 
 ## 现在能跑什么
 
-- 值：int / float / 复数 / 字符串 / bytes 不支持（会明确报错）/ True/False/None
+- 值：int / float / 复数 / 字符串 / bytes / bytearray / True/False/None
 - 容器：列表、元组、字典、集合，下标、切片（含负数与步长）、解包、`*` 展开
-- 控制流：if/elif/else、while/else、for/else、break/continue、match 未实现
+- 控制流：if/elif/else、while/else、for/else、break/continue、`match/case`（含守卫与 as）
 - 函数：位置参数、默认值、`*args`、`**kwargs`、关键字调用、递归、lambda、闭包、`global`/`nonlocal`
-- 类：继承、多继承（C3 MRO）、`super()`、`@property`、`@staticmethod`、`@classmethod`、
+- 类：继承、多继承（C3 MRO）、`super()`、`__slots__`、简化 metaclass、`@property`、`@staticmethod`、`@classmethod`、
   装饰器（含带参数的装饰器）、运算符重载等魔法方法
 - 异常：`try/except/else/finally`、`raise`（类/实例/裸重抛）、`assert`、内建异常类体系、
   未捕获异常的调用栈（外层在前、带源码行）
-- 生成器：`yield`、`yield from`、`next()`、生成器推导式；不支持 `send()`/`throw()`
+- 生成器：`yield`、`yield from`、`next()`/`send()`/`throw()`/`close()`、生成器推导式
 - 推导式：列表 / 集合 / 字典 / 生成器，多 `for`、`if`
 - f-string：表达式、`!r`/`!s`、格式说明符、`{{}}`、`{x=}`
-- 模块：`import`、`from ... import`、`from ... import *`、`sys.path` 搜索、包、模块缓存、`./pm -m`
+- 模块：`import`、`from ... import`、`from ... import *`、相对导入（`from .x`）、包、`sys.path` 搜索、模块缓存、`./pm -m`
 - 标准库：`sys` `math` `os`（含 `os.path`）`time` `random` `json` `re` `collections` `string`；
   `itertools`、`functools` 是用 pymini 自己写的
 - 文件：`open()` 文本模式，`read/readline/readlines/write/writelines/seek/tell/close`、`with`、逐行遍历
@@ -53,7 +53,7 @@ pymini -c "print(1 + 2)"
 
 ## 安卓 App（APK）
 
-下载安装包：<https://github.com/qqdnnb/pymini/releases/download/v0.8.0-android/pymini-android.apk>
+下载安装包：<https://github.com/qqdnnb/pymini/releases/download/v0.9.0-android/pymini-android.apk>
 
 App 是一个离线的移动 IDE：
 
@@ -121,7 +121,7 @@ VS Code / Emacs 用任意通用 LSP 客户端，把启动命令配成 `pm lsp` �
 
 ## 已知差异（有意保留的简化）
 
-- 不做：`async`/`await`、`match/case`、`__slots__`、元类、C 扩展、真正多线程、`.pyc`
+- 不做：`async`/`await`、C 扩展、真正多线程、`.pyc`；metaclass 是简化版（不要求继承 `type`）
 - 生成器只支持 `next()`；`yield from` 的返回值固定是 `None`
 - f-string 的格式说明符里不能再套 `{}`（动态宽度）
 - `raise ... from ...`、异常链 `__context__`、`except*` 未实现
