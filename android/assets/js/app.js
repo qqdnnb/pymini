@@ -1513,6 +1513,11 @@ async function boot() {
     };
     app.ready = true;
     $("#runtime-badge").textContent = "CPython " + app.pyodide.version;
+    const versionChip = $("#app-version");
+    if (versionChip) {
+      versionChip.textContent = "v" + (window.Android && Android.appVersion
+        ? Android.appVersion() : "?");
+    }
     hideBoot();
     updateRunButtons();
     Editor.init(app.api, {

@@ -238,6 +238,15 @@ body {
   padding: 16px 16px 10px;
 }
 .page-head h2 { margin: 0; font-size: 15px; letter-spacing: 0.8px; color: var(--muted); font-weight: 600; flex: 1; }
+.version-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
 .page-actions { display: flex; gap: 6px; }
 .mini-btn { padding: 7px; border-radius: 10px; }
 
