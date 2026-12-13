@@ -841,7 +841,10 @@ function tick() {
 }
 
 function pyCall(name, ...args) {
-  const fn = app.api[name];
+  const fn = app.api && app.api[name];
+  if (typeof fn !== "function") {
+    throw new Error("运行时未就绪（缺少 " + name + "），请点启动页的重试");
+  }
   const proxy = fn(...args);
   const plain = proxy && proxy.toJs ? proxy.toJs({ dict_converter: Object.fromEntries }) : proxy;
   if (proxy && proxy.destroy) proxy.destroy();
@@ -873,7 +876,7 @@ async function runMainThread() {
 
   let prepared;
   try {
-    prepared = pyCall("pymini_prepare", source, path);
+    prepared = pyCall("prepare", source, path);
   } catch (err) {
     toast("准备执行失败：" + err);
     return;
@@ -900,13 +903,13 @@ async function runMainThread() {
   try {
     for (let index = 0; index < prepared.count; index += 1) {
       if (app.stopRequested) break;
-      chunk = pyCall("pymini_step");
+      chunk = pyCall("step");
       $("#console-out").textContent = chunk.out;
       $("#console-err").textContent = chunk.err;
       if (chunk.done || chunk.code !== 0) break;
       await tick();
     }
-    const final = chunk && chunk.done ? chunk : pyCall("pymini_finish");
+    const final = chunk && chunk.done ? chunk : pyCall("finish");
     $("#console-out").textContent = final.out;
     $("#console-err").textContent = final.err;
     if (!final.out && !final.err) {
@@ -1220,7 +1223,7 @@ function appendRepl(text) {
 function initRepl() {
   if (replState.booted) return;
   replState.booted = true;
-  pyCall("pymini_repl_reset");
+  pyCall("replReset");
   appendRepl("pymini REPL · 回车执行 · ↑↓ 历史 · /reset 重置 · /clear 清屏\n\n");
   $("#repl-form").addEventListener("submit", submitRepl);
   const input = $("#repl-input");
@@ -1252,7 +1255,7 @@ function submitRepl(event) {
   if (!text.trim()) return;
   if (text.trim() === "/clear") { $("#repl-out").textContent = ""; input.value = ""; return; }
   if (text.trim() === "/reset") {
-    pyCall("pymini_repl_reset");
+    pyCall("replReset");
     appendRepl("（已重置解释器）\n");
     input.value = "";
     toast("REPL 已重置");
@@ -1264,7 +1267,7 @@ function submitRepl(event) {
   appendRepl(">>> " + text + "\n");
   let result;
   try {
-    result = pyCall("pymini_repl_run", text);
+    result = pyCall("replRun", text);
   } catch (err) {
     appendRepl(String(err) + "\n");
     return;
@@ -1334,7 +1337,7 @@ async function exportProject() {
   try {
     const files = {};
     for (const [path, content] of Object.entries(Workspace.state.files)) files[path] = content;
-    const base64 = pyCall("pymini_zip_export", JSON.stringify(files));
+    const base64 = pyCall("zipExport", JSON.stringify(files));
     const stamp = new Date().toISOString().slice(0, 10);
     await androidSaveBinary("pymini-" + stamp + ".zip", base64);
     toast("项目已导出");
@@ -1348,7 +1351,7 @@ async function importProject() {
     const picked = await androidOpenBinary();
     let data;
     try {
-      data = JSON.parse(pyCall("pymini_zip_import", picked.base64));
+      data = JSON.parse(pyCall("zipImport", picked.base64));
     } catch (err) {
       toast("不是有效的 zip 项目：" + err.message);
       return;
@@ -1916,7 +1919,7 @@ function runSelfTest() {
   lines.push("api: " + Object.keys(app.api || {}).join(", "));
   lines.push("file: " + (Workspace.state.active || "main.py"));
   try {
-    const prepared = pyCall("pymini_prepare", Editor.getText(), Workspace.state.active || "main.py");
+    const prepared = pyCall("prepare", Editor.getText(), Workspace.state.active || "main.py");
     lines.push("prepare: " + JSON.stringify(prepared));
   } catch (err) {
     lines.push("prepare 失败: " + (err && err.stack ? err.stack : err));
