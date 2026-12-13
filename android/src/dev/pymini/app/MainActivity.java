@@ -310,6 +310,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String compileJava(String className, String source) {
+            return new JavaBuilder(MainActivity.this).compile(className, source);
+        }
+
+        @JavascriptInterface
         public String appVersion() {
             return versionName();
         }

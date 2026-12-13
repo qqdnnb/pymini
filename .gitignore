@@ -23,3 +23,6 @@ android/debug.keystore
 # 崩溃转储
 core
 core.*
+
+# 工具链
+android/assets/tools/

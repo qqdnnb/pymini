@@ -1935,6 +1935,30 @@ function jumpToError() {
   Editor.jump(parseInt(match[1], 10), 1);
 }
 
+function runJavaCompileTest() {
+  if (!(window.Android && Android.compileJava)) {
+    toast("当前环境不支持 Java 编译");
+    return;
+  }
+  const source = "package demo;\n\nimport android.app.Activity;\n\npublic class App {\n    public static String hi(Activity activity) {\n        return \"hello from java\";\n    }\n}\n";
+  toast("正在编译…");
+  setTimeout(() => {
+    let result = "";
+    try {
+      result = Android.compileJava("demo.App", source);
+    } catch (err) {
+      result = String(err);
+    }
+    showDialog({
+      title: "Java 编译测试",
+      bodyHtml: `<pre style="white-space:pre-wrap;font-size:11px;max-height:50vh;overflow:auto">${escapeHtml(result)}</pre>`,
+      okLabel: "好",
+      showCancel: false,
+      onOk: () => null,
+    });
+  }, 50);
+}
+
 function runSelfTest() {
   const lines = [];
   lines.push("app.ready = " + app.ready);
@@ -1974,6 +1998,7 @@ function openCommandPalette() {
     ["重做", () => Editor.cm.redo()],
     ["跳到错误行", jumpToError],
     ["运行自检", runSelfTest],
+    ["Java 编译测试", runJavaCompileTest],
     ["清空控制台", clearConsole],
     ["导出项目 zip", exportProject],
     ["导入项目 zip", importProject],

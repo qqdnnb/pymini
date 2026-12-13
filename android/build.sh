@@ -64,7 +64,7 @@ if [ -d "$HERE/res" ]; then
 fi
 "$BT/aapt2" link -o "$BUILD/base.apk" -I "$AJAR" --manifest "$HERE/AndroidManifest.xml" \
   -A "$ASSETS" "${RES_ARG[@]}" --min-sdk-version 23 --target-sdk-version 33 \
-  --version-code 38 --version-name "0.18.9"
+  --version-code 39 --version-name "0.19.0"
 
 cd "$BUILD"
 cp base.apk unsigned.apk
