@@ -171,16 +171,27 @@ assert(!$("#page-files").classList.contains("active"), "点击遮罩关闭抽屉
 assert($("#page-editor").classList.contains("active"), "关闭后回到编辑器");
 assert(!window.document.documentElement.classList.contains("drawer-open"), "关闭后编辑器恢复");
 
+function drag(fromX, toX) {
+  const down = new window.MouseEvent("pointerdown", { clientX: fromX, clientY: 400, bubbles: true });
+  const move = new window.MouseEvent("pointermove", { clientX: (fromX + toX) / 2, clientY: 401, bubbles: true });
+  const up = new window.MouseEvent("pointerup", { clientX: toX, clientY: 402, bubbles: true });
+  window.document.body.dispatchEvent(down);
+  window.document.body.dispatchEvent(move);
+  const follow = window.document.querySelector("#page-files").style.transform;
+  window.document.body.dispatchEvent(up);
+  return follow;
+}
 function swipe(fromX, toX) {
   const down = new window.MouseEvent("pointerdown", { clientX: fromX, clientY: 400, bubbles: true });
   const up = new window.MouseEvent("pointerup", { clientX: toX, clientY: 402, bubbles: true });
   window.document.body.dispatchEvent(down);
   window.document.body.dispatchEvent(up);
 }
-swipe(5, 130);
-assert($("#page-files").classList.contains("active"), "左缘右滑打开文件抽屉");
-swipe(260, 120);
-assert(!$("#page-files").classList.contains("active"), "抽屉上左滑关闭");
+const follow = drag(5, 900);
+assert(follow && follow.includes("translateX"), "抽屉跟手拖动（transform 生效）");
+assert($("#page-files").classList.contains("active"), "拖动松手打开文件抽屉");
+$("#scrim").dispatchEvent(new window.Event("click", { bubbles: true }));
+assert(!$("#page-files").classList.contains("active"), "遮罩关闭文件抽屉");
 
 function setWidth(width) {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });

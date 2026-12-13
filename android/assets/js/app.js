@@ -1654,27 +1654,62 @@ function bindEvents() {
   $$(".out-tab[data-tab]").forEach((tab) => {
     tab.onclick = () => switchOutTab(tab.dataset.tab);
   });
-  let swipeStart = null;
+  let drag = null;
   document.addEventListener("pointerdown", (event) => {
     if (!drawersMode()) return;
-    swipeStart = { x: event.clientX, y: event.clientY };
+    const x = event.clientX;
+    const y = event.clientY;
+    const leftEdge = x < 28;
+    const rightEdge = x > window.innerWidth - 28;
+    if (!leftEdge && !rightEdge) return;
+    const page = leftEdge ? $("#page-files") : $("#page-output");
+    if (!page || page.classList.contains("active")) return;
+    drag = {
+      edge: leftEdge ? "left" : "right",
+      page,
+      width: page.getBoundingClientRect().width || window.innerWidth * 0.84,
+      startX: x,
+      startY: y,
+      decided: false,
+    };
   }, { passive: true });
+
+  document.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (!drag.decided) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      if (Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+      drag.decided = true;
+      drag.page.classList.add("dragging");
+      const scrim = $("#scrim");
+      if (scrim) scrim.hidden = false;
+    }
+    const offset = drag.edge === "left"
+      ? Math.min(0, -drag.width + dx)
+      : Math.max(0, drag.width + dx);
+    drag.page.style.transform = "translateX(" + offset + "px)";
+  }, { passive: true });
+
   document.addEventListener("pointerup", (event) => {
-    if (!swipeStart || !drawersMode()) { swipeStart = null; return; }
-    const dx = event.clientX - swipeStart.x;
-    const dy = event.clientY - swipeStart.y;
-    const startX = swipeStart.x;
-    swipeStart = null;
-    if (Math.abs(dy) > 80) return;
-    const width = window.innerWidth;
-    if (startX < 26 && dx > 70) {
-      showPage("files");
-    } else if (startX > width - 26 && dx < -70) {
-      showPage("output");
-    } else if ($("#page-files").classList.contains("active") && dx < -70) {
-      closeDrawers();
-    } else if ($("#page-output").classList.contains("active") && dx > 70) {
-      closeDrawers();
+    if (!drag) return;
+    const current = drag;
+    drag = null;
+    current.page.classList.remove("dragging");
+    current.page.style.transform = "";
+    const dx = event.clientX - current.startX;
+    const scrim = $("#scrim");
+    let open;
+    if (current.decided) {
+      open = current.edge === "left" ? dx > current.width * 0.3 : dx < -current.width * 0.3;
+    } else {
+      open = current.edge === "left" ? dx > 70 : dx < -70;
+    }
+    if (open) {
+      showPage(current.edge === "left" ? "files" : "output");
+    } else if (scrim) {
+      scrim.hidden = true;
     }
   }, { passive: true });
 

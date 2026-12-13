@@ -1071,6 +1071,7 @@ html.layout-drawers.compact #page-more {
   box-shadow: -12px 0 48px rgba(0, 0, 0, 0.45);
 }
 html.layout-drawers.compact .page.active { transform: translateX(0); }
+html.layout-drawers.compact .page.dragging { transition: none; }
 html.layout-drawers.compact #page-editor {
   transition: transform 380ms var(--spring), filter 300ms var(--soft);
 }
