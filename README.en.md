@@ -60,7 +60,7 @@ A fully offline mobile IDE built on top of the interpreter:
 - step-based run with live console output, stop support (opt-in Worker mode can interrupt long loops)
 - interactive REPL, library manager (`pyodide.loadPackage`), project zip import/export, output export
 - device file browser (needs "All files access"), diagnostics export, UI scaling, ARIA labels
-- two mobile layouts: page-per-screen (default) or editor + left/right drawers (CodeForge style)
+- two mobile layouts: editor + left/right drawers (default, CodeForge style) or page-per-screen
 - spring animations everywhere: characters pop as you type, deletions swipe away, row flashes,
   ripples, dialogs, toasts and drawers; respects `prefers-reduced-motion`
 

@@ -11,7 +11,7 @@ const app = {
   problems: [],
   settings: { fontSize: 13.5, theme: "dracula", tabSize: 4, wrap: true,
               uiScale: 1, outCollapsed: false, workerMode: false,
-              uiTheme: "dark", layout: "pages", threePane: false },
+              uiTheme: "dark", layout: "drawers", threePane: false },
   pyminiFiles: {},
   runnerText: "",
   worker: null,
@@ -1740,8 +1740,8 @@ function openSettings() {
     </label>
     <label>手机布局</label>
     <select id="set-layout">
-      <option value="pages" ${(app.settings.layout || "pages") === "pages" ? "selected" : ""}>一屏一页（默认）</option>
-      <option value="drawers" ${app.settings.layout === "drawers" ? "selected" : ""}>编辑器常驻 + 抽屉（CodeForge 式）</option>
+      <option value="drawers" ${(app.settings.layout || "drawers") === "drawers" ? "selected" : ""}>编辑器常驻 + 抽屉（默认，CodeForge 式）</option>
+      <option value="pages" ${app.settings.layout === "pages" ? "selected" : ""}>一屏一页</option>
     </select>
     <label>界面主题</label>
     <select id="set-ui">

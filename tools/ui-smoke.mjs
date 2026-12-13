@@ -125,8 +125,14 @@ assert($("#tab-bar").children.length > 0, "标签栏有标签");
 assert($("#page-editor").classList.contains("active"), "默认进入编辑页");
 const opacityOf = (name) => window.getComputedStyle(window.document.querySelector(`.page[data-page="${name}"]`)).opacity;
 assert(opacityOf("editor") === "1", "编辑页可见");
-assert(opacityOf("files") === "0", "文件页不可见（无堆叠）");
-assert(opacityOf("output") === "0", "输出页不可见（无堆叠）");
+const drawersDefault = window.document.documentElement.classList.contains("layout-drawers");
+if (drawersDefault) {
+  assert(!$("#page-files").classList.contains("active"), "文件抽屉默认关闭");
+  assert(!$("#page-output").classList.contains("active"), "输出抽屉默认关闭");
+} else {
+  assert(opacityOf("files") === "0", "文件页不可见（无堆叠）");
+  assert(opacityOf("output") === "0", "输出页不可见（无堆叠）");
+}
 
 $('.nav-btn[data-goto="output"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 assert($("#page-output").classList.contains("active"), "导航切到输出页");
