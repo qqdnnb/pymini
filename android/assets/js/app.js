@@ -82,13 +82,47 @@ function applySettings() {
   setTimeout(() => Editor.refresh(), 60);
 }
 
-function applyOutputCollapse() {
-  const collapsed = !!app.settings.outCollapsed;
-  $("#layout").classList.toggle("out-collapsed", collapsed);
-  $("#output-area").classList.toggle("collapsed", collapsed);
-  const button = $("#btn-collapse");
-  button.setAttribute("aria-expanded", collapsed ? "false" : "true");
-  button.setAttribute("aria-label", collapsed ? "展开输出面板" : "收起输出面板");
+function isWide() {
+  return window.matchMedia("(min-width: 900px)").matches;
+}
+
+function updateNavPill() {
+  const nav = $("#bottom-nav");
+  const active = nav.querySelector(".nav-btn.active");
+  const pill = nav.querySelector(".nav-pill");
+  if (!active || !pill) return;
+  const navRect = nav.getBoundingClientRect();
+  const rect = active.getBoundingClientRect();
+  pill.style.width = rect.width + "px";
+  pill.style.transform = "translateX(" + (rect.left - navRect.left) + "px)";
+}
+
+function showPage(name) {
+  const page = document.querySelector('.page[data-page="' + name + '"]');
+  if (!page) return;
+  if (name === "more" && isWide()) {
+    page.classList.toggle("active");
+    app.page = page.classList.contains("active") ? "more" : "editor";
+    return;
+  }
+  $$(".page").forEach((item) => item.classList.toggle("active", item === page));
+  $$(".nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.goto === name));
+  app.page = name;
+  requestAnimationFrame(() => {
+    updateNavPill();
+    if (name === "editor" || isWide()) setTimeout(() => Editor.refresh(), 70);
+  });
+}
+
+function updateSegIndicator() {
+  const seg = $("#segmented");
+  const active = seg && seg.querySelector(".out-tab.active");
+  const indicator = seg && seg.querySelector(".seg-indicator");
+  if (!active || !indicator) return;
+  const segRect = seg.getBoundingClientRect();
+  const rect = active.getBoundingClientRect();
+  indicator.style.width = rect.width + "px";
+  indicator.style.transform = "translateX(" + (rect.left - segRect.left - 5) + "px)";
 }
 
 /* ---------------------------------------------------------------- 对话框 */
@@ -194,7 +228,10 @@ function renderTree() {
   const walk = (nodes, depth) => {
     for (const node of nodes) {
       const row = document.createElement("div");
-      row.className = "tree-row" + (node.path === Workspace.state.active ? " active" : "");
+      row.className = "tree-row"
+        + (node.dir ? " dir" : "")
+        + (node.dir && Workspace.state.expanded[node.path] ? " open" : "")
+        + (node.path === Workspace.state.active ? " active" : "");
       row.style.paddingLeft = 8 + depth * 14 + "px";
       const glyph = document.createElement("span");
       glyph.className = "glyph";
@@ -356,7 +393,7 @@ function openFile(path) {
   loadActiveFile();
   renderTabs();
   renderTree();
-  closeSidebar();
+  if (!isWide()) showPage("editor");
   Editor.focus();
 }
 
@@ -470,6 +507,7 @@ function switchOutTab(name) {
   $$(".out-panel").forEach((panel) => panel.classList.remove("active"));
   const target = document.getElementById("panel-" + name);
   if (target) target.classList.add("active");
+  requestAnimationFrame(updateSegIndicator);
 }
 
 function clearConsole() {
@@ -591,6 +629,7 @@ async function runMainThread() {
   $("#run-progress").classList.add("active");
   FX.haptic(12);
   switchOutTab("console");
+  if (!isWide()) showPage("output");
   clearConsole();
   setStatusRight("运行中…");
   const started = performance.now();
@@ -704,6 +743,7 @@ async function runInWorker() {
   $("#btn-run").classList.add("running");
   $("#run-progress").classList.add("active");
   switchOutTab("console");
+  if (!isWide()) showPage("output");
   clearConsole();
   setStatusRight("Worker 运行中…");
   const started = performance.now();
@@ -1223,16 +1263,6 @@ async function exportDiagnostics() {
   }
 }
 
-function applyOutputCollapseSoon() {
-  setTimeout(() => {
-    if (typeof Editor !== "undefined" && Editor.cm) {
-      applyOutputCollapse();
-    } else {
-      setTimeout(applyOutputCollapseSoon, 200);
-    }
-  }, 100);
-}
-
 /* ---------------------------------------------------------------- 应用内更新 */
 function compareVersions(left, right) {
   const parse = (text) => {
@@ -1395,7 +1425,8 @@ function bindEvents() {
     Workspace.save();
     toast("已保存到本机");
   };
-  $("#btn-new").onclick = () => createFileIn(currentFolder());
+  const newButton = $("#btn-new");
+  if (newButton) newButton.onclick = () => createFileIn(currentFolder());
   $("#btn-newfile").onclick = () => createFileIn(currentFolder());
   $("#btn-newfolder").onclick = () => {
     promptDialog("新建文件夹", "newfolder", (name) => {
@@ -1410,17 +1441,32 @@ function bindEvents() {
     renderTabs();
     toast("已刷新");
   };
-  $("#btn-menu").onclick = openSidebar;
-  $("#scrim").onclick = closeSidebar;
+  $("#btn-menu").onclick = () => showPage("more");
+  $("#btn-more").onclick = () => showPage("more");
+  $("#btn-more-close").onclick = () => showPage("editor");
+  $$(".nav-btn").forEach((btn) => {
+    btn.onclick = () => showPage(btn.dataset.goto);
+  });
+  $("#opt-update").onclick = checkUpdate;
+  $("#opt-device").onclick = () => openDeviceBrowser("/storage/emulated/0");
+  $("#opt-import-project").onclick = importProject;
+  $("#opt-export-project").onclick = exportProject;
+  $("#opt-diagnostics").onclick = exportDiagnostics;
+  $("#opt-settings").onclick = openSettings;
+  $("#opt-about").onclick = openAbout;
+  $("#opt-tools").onclick = () => {
+    menuDialog("编辑工具", [
+      { label: "多光标：Alt+点击添加", action: () => toast("按住 Alt 点击可加光标，Esc 清除") },
+      { label: "清除多光标", action: () => Editor.clearMultiCursors() },
+      { label: "搜索 / 替换", action: () => Editor.cm.execCommand("find") },
+      { label: "格式化当前文件", action: formatActive },
+      { label: "插入代码片段", action: openSnippets },
+      { label: "导出输出", action: saveOutput },
+    ]);
+  };
   $("#btn-import").onclick = importFile;
   $("#btn-export").onclick = exportActive;
   $("#btn-clear").onclick = clearConsole;
-  $("#btn-collapse").onclick = () => {
-    app.settings.outCollapsed = !app.settings.outCollapsed;
-    saveSettings();
-    applyOutputCollapse();
-    setTimeout(() => Editor.refresh(), 80);
-  };
   $("#btn-copy-out").onclick = () => {
     const out = $("#console-out").textContent + "\n" + $("#console-err").textContent;
     copyText(out.trim());
@@ -1433,25 +1479,6 @@ function bindEvents() {
   $$(".out-tab[data-tab]").forEach((tab) => {
     tab.onclick = () => switchOutTab(tab.dataset.tab);
   });
-  $("#btn-more").onclick = () => {
-    menuDialog("更多", [
-      { label: "多光标：Alt+点击添加", action: () => toast("按住 Alt 点击可加光标，Esc 清除") },
-      { label: "清除多光标", action: () => Editor.clearMultiCursors() },
-      { label: "搜索 / 替换", action: () => Editor.cm.execCommand("find") },
-      { label: "格式化当前文件", action: formatActive },
-      { label: "插入代码片段", action: openSnippets },
-      { label: "设置", action: openSettings },
-      { label: "关于 pymini", action: openAbout },
-      { label: "运行当前文件", action: runCurrent },
-      { label: "导入文件…", action: importFile },
-      { label: "导出项目 zip", action: exportProject },
-      { label: "导入项目 zip", action: importProject },
-      { label: "导出输出", action: saveOutput },
-      { label: "浏览设备文件…", action: () => openDeviceBrowser("/storage/emulated/0") },
-      { label: "导出诊断日志", action: exportDiagnostics },
-      { label: "检查更新", action: checkUpdate },
-    ]);
-  };
   window.addEventListener("resize", () => Editor.refresh && Editor.refresh());
 }
 
@@ -1541,21 +1568,13 @@ function openAbout() {
   });
 }
 
-function openSidebar() {
-  $("#sidebar").classList.add("open");
-  $("#scrim").hidden = false;
-}
-
-function closeSidebar() {
-  $("#sidebar").classList.remove("open");
-  $("#scrim").hidden = true;
-}
-
 window.addEventListener("DOMContentLoaded", () => {
   loadSettings();
   Workspace.load();
   installDiagHooks();
-  applyOutputCollapseSoon();
+  if (!isWide()) showPage("editor");
+  updateNavPill();
+  updateSegIndicator();
   FX.bindRipples();
   bindEvents();
   boot();

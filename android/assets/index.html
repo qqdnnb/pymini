@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="codemirror/cm_dialog.css">
 <link rel="stylesheet" href="codemirror/theme/dracula.css">
 <link rel="stylesheet" href="codemirror/theme/material-darker.css">
+<link rel="stylesheet" href="liquid-glass.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -32,42 +33,69 @@
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.3 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.4 2.6a7 7 0 0 0-1.7 1L6 5.6 4 9l2 1.5a7 7 0 0 0 0 2L4 14l2 3.4 2.4-1a7 7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7 7 0 0 0 1.7-1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1z"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 8h.01"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M7 10l3 2-3 2M12 14h5"/></symbol>
+  <symbol id="i-package" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7z"/><path d="M4 7l8 4 8-4M12 11v10"/></symbol>
+  <symbol id="i-device" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 10 1 3 3 0 0 1 0 7z"/></symbol>
 </svg>
 
-<header id="toolbar">
-  <button id="btn-menu" class="icon-btn" title="资源管理器" aria-label="打开资源管理器"><svg class="icon"><use href="#i-menu"/></svg></button>
-  <div class="brand" role="heading" aria-level="1">pymini <small id="runtime-badge">加载中…</small></div>
-  <div class="toolbar-actions">
-    <button id="btn-new" class="icon-btn" aria-label="新建文件" title="新建文件"><svg class="icon"><use href="#i-plus"/></svg></button>
-    <button id="btn-save" class="icon-btn" aria-label="保存" title="保存"><svg class="icon"><use href="#i-save"/></svg></button>
-    <button id="btn-run" class="run-btn" aria-label="运行" title="运行 (Ctrl+Enter)"><svg class="icon"><use href="#i-play"/></svg><span>运行</span></button>
-    <button id="btn-stop" class="icon-btn danger" disabled title="停止"><svg class="icon"><use href="#i-stop"/></svg></button>
-    <button id="btn-more" class="icon-btn" aria-label="更多操作" title="更多"><svg class="icon"><use href="#i-more"/></svg></button>
+<div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+<header id="topbar" class="glass">
+  <button id="btn-menu" class="icon-btn" aria-label="更多功能">
+    <svg class="icon"><use href="#i-menu"/></svg>
+  </button>
+  <div class="brand">pymini<small id="runtime-badge">加载中</small></div>
+  <div class="top-actions">
+    <button id="btn-save" class="icon-btn" aria-label="保存">
+      <svg class="icon"><use href="#i-save"/></svg>
+    </button>
+    <button id="btn-run" class="run-fab" aria-label="运行">
+      <svg class="icon"><use href="#i-play"/></svg>
+      <span class="run-spin"></span>
+    </button>
+    <button id="btn-stop" class="icon-btn danger" aria-label="停止" disabled>
+      <svg class="icon"><use href="#i-stop"/></svg>
+    </button>
+    <button id="btn-more" class="icon-btn" aria-label="更多">
+      <svg class="icon"><use href="#i-more"/></svg>
+    </button>
   </div>
-  <div id="run-progress" class="run-progress"></div>
 </header>
 
-<div id="layout">
-  <aside id="sidebar" class="panel">
-    <div class="panel-head">
-      <span>资源管理器</span>
-      <span class="panel-actions">
-        <button id="btn-newfile" class="mini-btn" title="新建文件"><svg class="icon"><use href="#i-plus"/></svg></button>
-        <button id="btn-newfolder" class="mini-btn" title="新建文件夹"><svg class="icon"><use href="#i-folder"/></svg></button>
-        <button id="btn-refresh" class="mini-btn" title="刷新"><svg class="icon"><use href="#i-refresh"/></svg></button>
-      </span>
+<div id="run-progress" class="run-progress" aria-hidden="true"></div>
+
+<main id="pages">
+
+  <!-- 文件页 -->
+  <section id="page-files" class="page glass" data-page="files">
+    <div class="page-head">
+      <h2>文件</h2>
+      <div class="page-actions">
+        <button id="btn-newfile" class="mini-btn" aria-label="新建文件">
+          <svg class="icon"><use href="#i-plus"/></svg>
+        </button>
+        <button id="btn-newfolder" class="mini-btn" aria-label="新建文件夹">
+          <svg class="icon"><use href="#i-folder"/></svg>
+        </button>
+        <button id="btn-refresh" class="mini-btn" aria-label="刷新">
+          <svg class="icon"><use href="#i-refresh"/></svg>
+        </button>
+      </div>
     </div>
-    <div class="project-row"><svg class="icon chevron"><use href="#i-chevron"/></svg> PYTHON 项目</div>
     <div id="file-tree" class="file-tree" role="tree" aria-label="文件树"></div>
-    <div class="panel-foot">
-      <button id="btn-import" class="foot-btn"><svg class="icon"><use href="#i-upload"/></svg> 导入</button>
-      <button id="btn-export" class="foot-btn"><svg class="icon"><use href="#i-download"/></svg> 导出</button>
+    <div class="page-foot">
+      <button id="btn-import" class="foot-btn">
+        <svg class="icon"><use href="#i-upload"/></svg> 导入
+      </button>
+      <button id="btn-export" class="foot-btn">
+        <svg class="icon"><use href="#i-download"/></svg> 导出
+      </button>
     </div>
-  </aside>
+  </section>
 
-  <div id="scrim" class="scrim" hidden></div>
-
-  <main id="editor-area">
+  <!-- 编辑页 -->
+  <section id="page-editor" class="page glass" data-page="editor">
     <div id="tab-bar" class="tab-bar" role="tablist" aria-label="打开的文件"></div>
     <div id="editor-host">
       <textarea id="code"></textarea>
@@ -76,19 +104,24 @@
       <div id="sig-pop" class="sig-pop" hidden></div>
     </div>
     <div id="error-bar" class="error-bar" hidden></div>
-  </main>
+  </section>
 
-  <section id="output-area" class="panel">
-    <div class="out-tabs">
+  <!-- 输出页 -->
+  <section id="page-output" class="page glass" data-page="output">
+    <div id="segmented" class="segmented glass-soft">
+      <span class="seg-indicator" aria-hidden="true"></span>
       <button class="out-tab active" data-tab="console">控制台</button>
       <button class="out-tab" data-tab="problems">问题 <span id="problem-count" class="badge" hidden>0</span></button>
       <button class="out-tab" data-tab="outline">大纲</button>
       <button class="out-tab" data-tab="libs">库</button>
       <button class="out-tab" data-tab="repl">REPL</button>
       <span class="out-spacer"></span>
-      <button id="btn-copy-out" class="mini-btn" title="复制输出" aria-label="复制输出"><svg class="icon"><use href="#i-copy"/></svg></button>
-      <button id="btn-collapse" class="mini-btn" title="收起/展开输出" aria-label="收起输出面板" aria-expanded="true"><svg class="icon"><use href="#i-chevron"/></svg></button>
-      <button id="btn-clear" class="mini-btn" title="清空" aria-label="清空输出"><svg class="icon"><use href="#i-close"/></svg></button>
+      <button id="btn-copy-out" class="mini-btn" aria-label="复制输出">
+        <svg class="icon"><use href="#i-copy"/></svg>
+      </button>
+      <button id="btn-clear" class="mini-btn" aria-label="清空输出">
+        <svg class="icon"><use href="#i-close"/></svg>
+      </button>
     </div>
     <div id="panel-console" class="out-panel active">
       <pre id="console-out" class="console-out" role="log" aria-live="polite"></pre>
@@ -112,9 +145,79 @@
       </form>
     </div>
   </section>
-</div>
 
-<footer id="statusbar">
+  <!-- 更多页 -->
+  <section id="page-more" class="page glass" data-page="more">
+    <div class="page-head">
+      <h2>更多</h2>
+      <div class="page-actions">
+        <button id="btn-more-close" class="mini-btn" aria-label="关闭">
+          <svg class="icon"><use href="#i-close"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="more-list" class="more-list">
+      <button id="opt-update" class="more-row">
+        <svg class="icon"><use href="#i-cloud"/></svg>
+        <span class="more-text"><b>检查更新</b><small>从 raw 加速源下载并安装新版本</small></span>
+        <svg class="icon more-chevron"><use href="#i-chevron"/></svg>
+      </button>
+      <button id="opt-device" class="more-row">
+        <svg class="icon"><use href="#i-device"/></svg>
+        <span class="more-text"><b>设备文件</b><small>浏览手机存储并导入文本文件</small></span>
+        <svg class="icon more-chevron"><use href="#i-chevron"/></svg>
+      </button>
+      <button id="opt-import-project" class="more-row">
+        <svg class="icon"><use href="#i-package"/></svg>
+        <span class="more-text"><b>导入项目 zip</b><small>把导出的工作区 zip 还原</small></span>
+        <svg class="icon more-chevron"><use href="#i-chevron"/></svg>
+      </button>
+      <button id="opt-export-project" class="more-row">
+        <svg class="icon"><use href="#i-package"/></svg>
+        <span class="more-text"><b>导出项目 zip</b><small>整个工作区打包</small></span>
+        <svg class="icon more-chevron"><use href="#i-chevron"/></svg>
+      </button>
+      <button id="opt-diagnostics" class="more-row">
+        <svg class="icon"><use href="#i-info"/></svg>
+        <span class="more-text"><b>导出诊断日志</b><small>环境、控制台与异常信息</small></span>
+        <svg class="icon more-chevron"><use href="#i-chevron"/></svg>
+      </button>
+      <button id="opt-settings" class="more-row">
+        <svg class="icon"><use href="#i-settings"/></svg>
+        <span class="more-text"><b>设置</b><small>主题、字号、界面缩放、Worker 运行</small></span>
+        <svg class="icon more-chevron"><use href="#i-chevron"/></svg>
+      </button>
+      <button id="opt-tools" class="more-row">
+        <svg class="icon"><use href="#i-terminal"/></svg>
+        <span class="more-text"><b>编辑工具</b><small>多光标、搜索替换、格式化、代码片段</small></span>
+        <svg class="icon more-chevron"><use href="#i-chevron"/></svg>
+      </button>
+      <button id="opt-about" class="more-row">
+        <svg class="icon"><use href="#i-terminal"/></svg>
+        <span class="more-text"><b>关于 pymini</b><small>版本、运行时与链接</small></span>
+        <svg class="icon more-chevron"><use href="#i-chevron"/></svg>
+      </button>
+    </div>
+  </section>
+</main>
+
+<nav id="bottom-nav" class="glass" aria-label="主导航">
+  <span class="nav-pill" aria-hidden="true"></span>
+  <button class="nav-btn active" data-goto="files" aria-label="文件">
+    <svg class="icon"><use href="#i-folder"/></svg><span>文件</span>
+  </button>
+  <button class="nav-btn" data-goto="editor" aria-label="编辑">
+    <svg class="icon"><use href="#i-file"/></svg><span>编辑</span>
+  </button>
+  <button class="nav-btn" data-goto="output" aria-label="输出">
+    <svg class="icon"><use href="#i-terminal"/></svg><span>输出</span>
+  </button>
+  <button class="nav-btn" data-goto="more" aria-label="更多">
+    <svg class="icon"><use href="#i-more"/></svg><span>更多</span>
+  </button>
+</nav>
+
+<footer id="statusbar" class="glass-soft">
   <span id="status-cursor" class="chip">Ln 1, Col 1</span>
   <span id="status-file" class="chip">main.py</span>
   <span id="status-lint" class="chip ok">✓ 无问题</span>
@@ -122,7 +225,7 @@
 </footer>
 
 <div id="boot" class="boot" role="status" aria-live="polite">
-  <div class="boot-card">
+  <div class="boot-card glass-strong">
     <div class="boot-logo">pymini</div>
     <div class="boot-text" id="boot-text">正在加载 Python 运行时（完全离线）…</div>
     <div class="bar"><div class="bar-fill" id="bar"></div></div>
@@ -132,7 +235,7 @@
 </div>
 
 <div id="dialog-mask" class="dialog-mask" hidden>
-  <div class="dialog" id="dialog-box" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+  <div class="dialog glass-strong" id="dialog-box" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
     <div class="dialog-title" id="dialog-title">标题</div>
     <div class="dialog-body" id="dialog-body"></div>
     <div class="dialog-actions">
@@ -142,7 +245,7 @@
   </div>
 </div>
 
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="toast" class="toast glass" role="status" aria-live="polite" hidden></div>
 
 <script src="codemirror/codemirror.js"></script>
 <script src="codemirror/cm_matchbrackets.js"></script>

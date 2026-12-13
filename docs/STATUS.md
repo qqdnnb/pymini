@@ -57,6 +57,15 @@
 | 34 | 正式签名 / 自更新 | ✅ | 固定 `android/pymini-release.keystore` + PackageInstaller 自更新（v0.13） |
 | 35 | checksum | ✅ | 每次 Release 附 `SHA256SUMS` |
 
+## 界面（0.16）
+
+- 手机端一屏一页：文件 / 编辑 / 输出 / 更多，底部玻璃导航；顶部只留运行 FAB 和必要按钮。
+- 液态玻璃：`liquid-glass.css`（模糊 + 增饱和 + 镜面高光 + 极光 + 噪点），玻璃卡片分层。
+- 动效：页面切换、导航胶囊滑动、分段指示器、文件行/更多行入场、运行 FAB 呼吸与转圈、
+  弹层/Toast、编辑器逐字弹出与删除划动，全部尊重 `prefers-reduced-motion`。
+- 无浏览器冒烟：`node tools/ui-smoke.mjs android/assets`（需 `npm i jsdom`），覆盖启动、
+  切页、目录菜单、更多页、设置弹窗。
+
 ## 验证入口
 
 ```bash

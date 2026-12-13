@@ -1,3 +1,3 @@
 """pymini —— 自己写的 Python 解释器。"""
 
-__version__ = "0.15.1"
+__version__ = "0.16.0"
