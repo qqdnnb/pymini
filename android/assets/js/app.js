@@ -297,6 +297,71 @@ function uniquePath(path) {
   return candidate;
 }
 
+function refreshProjectUI() {
+  loadActiveFile();
+  renderTabs();
+  renderTree();
+}
+
+function openProjectList() {
+  const projects = Workspace.listProjects();
+  const rows = projects.map((item) =>
+    `<button class="sheet-row" data-project="${escapeHtml(item.name)}">
+      ${escapeHtml(item.name)}${item.current ? "（当前）" : ""} · ${item.files} 个文件
+    </button>`).join("");
+  showDialog({
+    title: "项目",
+    bodyHtml: `<div class="cmd-list">${rows || '<div class="sheet-row">还没有项目</div>'}</div>`,
+    okLabel: "关闭",
+    showCancel: false,
+    onOk: () => null,
+  });
+  $("#dialog-mask").classList.add("sheet");
+  $("#dialog-box").classList.add("sheet-box");
+  $$("#dialog-body .sheet-row[data-project]").forEach((row) => {
+    row.onclick = () => {
+      const name = row.dataset.project;
+      closeDialog();
+      if (Workspace.openProject(name)) {
+        refreshProjectUI();
+        toast("已打开项目：" + name);
+      }
+    };
+  });
+  const body = $("#dialog-body");
+  const create = document.createElement("button");
+  create.className = "sheet-row";
+  create.textContent = "＋ 新建项目";
+  create.onclick = () => {
+    closeDialog();
+    promptDialog("新建项目", "project", (name) => {
+      if (!name) return;
+      if (Workspace.createProject(name)) {
+        refreshProjectUI();
+        toast("已创建项目：" + name);
+      } else {
+        toast("项目已存在");
+      }
+    });
+  };
+  const exit = document.createElement("button");
+  exit.className = "sheet-row";
+  exit.textContent = "退出当前项目（回到默认项目）";
+  exit.onclick = () => {
+    closeDialog();
+    const names = Workspace.listProjects().map((item) => item.name);
+    const target = names.find((name) => name === "默认项目") || names.find((name) => name !== Workspace.state.project);
+    if (target && Workspace.openProject(target)) {
+      refreshProjectUI();
+      toast("已退出，当前项目：" + target);
+    } else {
+      toast("没有其他项目");
+    }
+  };
+  body.appendChild(create);
+  body.appendChild(exit);
+}
+
 function fileKind(path) {
   const name = String(path || "").toLowerCase();
   if (name.endsWith(".py")) return { cls: "py", label: "PY" };
@@ -390,7 +455,7 @@ function renderTree() {
   const pathChip = $("#current-path");
   if (pathChip) {
     const folder = currentFolder();
-    pathChip.textContent = folder ? "/" + folder : "工作区";
+    pathChip.textContent = (Workspace.state.project || "默认项目") + (folder ? " / " + folder : "");
   }
   walk(Workspace.tree(""), 0);
   if (!host.children.length) {
@@ -1619,6 +1684,7 @@ function bindEvents() {
         }) },
     ]);
   };
+  $("#btn-projects").onclick = () => openProjectList();
   $("#btn-newfolder").onclick = () => {
     promptDialog("新建文件夹", "newfolder", (name) => {
       const folder = currentFolder();

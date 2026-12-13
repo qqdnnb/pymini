@@ -92,7 +92,9 @@ print(functools.reduce(lambda a, b: a + b, range(1, 6)))
 
 const Workspace = {
   KEY: "pymini.workspace.v2",
-  state: { files: {}, folders: {}, expanded: {}, tabs: [], active: "" },
+  PROJECTS_KEY: "pymini.projects.v1",
+  CURRENT_KEY: "pymini.project.v1",
+  state: { files: {}, folders: {}, expanded: {}, tabs: [], active: "", project: "默认项目" },
 
   load() {
     let saved = null;
@@ -118,8 +120,79 @@ const Workspace = {
       this.state.tabs = ["main.py"];
       this.state.active = "main.py";
     }
+    this.state.project = localStorage.getItem(this.CURRENT_KEY) || "默认项目";
     this.ensureFolders();
     this.save();
+  },
+
+  snapshot() {
+    return {
+      files: this.state.files,
+      folders: this.state.folders,
+      expanded: this.state.expanded,
+      tabs: this.state.tabs,
+      active: this.state.active,
+      updated: Date.now(),
+    };
+  },
+
+  projects() {
+    try {
+      return JSON.parse(localStorage.getItem(this.PROJECTS_KEY) || "{}");
+    } catch (err) {
+      return {};
+    }
+  },
+
+  writeProjects(map) {
+    localStorage.setItem(this.PROJECTS_KEY, JSON.stringify(map));
+  },
+
+  listProjects() {
+    const map = this.projects();
+    map[this.state.project] = this.snapshot();
+    this.writeProjects(map);
+    return Object.keys(map).map((name) => ({
+      name,
+      files: Object.keys(map[name].files || {}).length,
+      updated: map[name].updated || 0,
+      current: name === this.state.project,
+    })).sort((a, b) => b.updated - a.updated);
+  },
+
+  openProject(name) {
+    const map = this.projects();
+    map[this.state.project] = this.snapshot();
+    this.writeProjects(map);
+    if (!map[name]) return false;
+    const snap = map[name];
+    this.state.files = { ...(snap.files || {}) };
+    this.state.folders = snap.folders || {};
+    this.state.expanded = snap.expanded || { examples: true };
+    this.state.tabs = Array.isArray(snap.tabs) ? snap.tabs.filter((path) => path in this.state.files) : [];
+    this.state.active = snap.active && snap.active in this.state.files ? snap.active : (this.state.tabs[0] || "");
+    this.state.project = name;
+    localStorage.setItem(this.CURRENT_KEY, name);
+    this.ensureFolders();
+    this.save();
+    return true;
+  },
+
+  createProject(name) {
+    const map = this.projects();
+    if (map[name]) return false;
+    map[this.state.project] = this.snapshot();
+    map[name] = { files: { ...DEFAULT_FILES }, tabs: ["main.py"], active: "main.py", expanded: { examples: true }, updated: Date.now() };
+    this.writeProjects(map);
+    return this.openProject(name);
+  },
+
+  deleteProject(name) {
+    if (name === this.state.project) return false;
+    const map = this.projects();
+    delete map[name];
+    this.writeProjects(map);
+    return true;
   },
 
   save() {
@@ -131,6 +204,10 @@ const Workspace = {
         tabs: this.state.tabs,
         active: this.state.active,
       }));
+      const map = this.projects();
+      map[this.state.project] = this.snapshot();
+      this.writeProjects(map);
+      localStorage.setItem(this.CURRENT_KEY, this.state.project);
     } catch (err) {
       console.warn("保存工作区失败", err);
     }
@@ -239,6 +316,7 @@ const Workspace = {
     delete this.state.files[oldPath];
     this.state.tabs = this.state.tabs.map((item) => (item === oldPath ? newPath : item));
     if (this.state.active === oldPath) this.state.active = newPath;
+    this.state.project = localStorage.getItem(this.CURRENT_KEY) || "默认项目";
     this.ensureFolders();
     this.save();
     return true;
