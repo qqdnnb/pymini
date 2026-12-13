@@ -189,6 +189,18 @@ $("#set-three-pane").checked = false;
 $("#dialog-ok").dispatchEvent(new window.Event("click", { bubbles: true }));
 assert(window.document.documentElement.classList.contains("compact"), "关闭后回到紧凑布局");
 
+assert(!!$("#btn-undo") && !!$("#btn-redo"), "顶栏有撤销/重做");
+$("#btn-undo").dispatchEvent(new window.Event("click", { bubbles: true }));
+$("#btn-redo").dispatchEvent(new window.Event("click", { bubbles: true }));
+
+$("#opt-settings").dispatchEvent(new window.Event("click", { bubbles: true }));
+assert(!$("#dialog-mask").hidden, "打开弹窗");
+assert(window.pyminiHandleBack() === true, "返回键先关弹窗");
+assert($("#dialog-mask").hidden, "弹窗已关闭");
+$('.nav-btn[data-goto="output"]').dispatchEvent(new window.Event("click", { bubbles: true }));
+assert(window.pyminiHandleBack() === true, "返回键从输出页回文件页");
+assert($("#page-files").classList.contains("active"), "已回到文件页");
+
 if (errors.length) {
   console.log("\nERRORS:");
   for (const err of errors) console.log(" -", err);

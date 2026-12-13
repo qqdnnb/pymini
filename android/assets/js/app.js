@@ -125,6 +125,13 @@ function closeDrawers() {
   FX.haptic(8);
 }
 
+window.pyminiHandleBack = function () {
+  const mask = $("#dialog-mask");
+  if (mask && !mask.hidden) { closeDialog(); return true; }
+  if (app.page && app.page !== "files") { showPage("files"); return true; }
+  return false;
+};
+
 function showPage(name) {
   const page = document.querySelector('.page[data-page="' + name + '"]');
   if (!page) return;
@@ -618,6 +625,13 @@ function renderOutline() {
 }
 
 /* ---------------------------------------------------------------- 输出面板 */
+function scrollConsoleToEnd() {
+  const out = $("#console-out");
+  if (out) out.scrollTop = out.scrollHeight;
+  const err = $("#console-err");
+  if (err) err.scrollTop = err.scrollHeight;
+}
+
 function switchOutTab(name) {
   if (name === "repl") {
     setTimeout(() => $("#repl-input") && $("#repl-input").focus(), 60);
@@ -671,21 +685,40 @@ function syncWorkspaceToFS() {
   }
 }
 
+function writePyminiFiles(entries) {
+  fsMkdir("/pymini_src");
+  const names = Object.keys(entries);
+  names.forEach((relative, index) => {
+    const text = entries[relative];
+    const full = "/pymini_src/" + relative;
+    fsMkdir(full.slice(0, full.lastIndexOf("/")));
+    app.pyodide.FS.writeFile(full, text, { encoding: "utf8" });
+    app.pyminiFiles[relative] = text;
+    if (index % 8 === 0 || index === names.length - 1) {
+      setBoot(`安装 pymini（${index + 1}/${names.length}）`, 55 + (index / names.length) * 30);
+    }
+  });
+}
+
 function installPymini() {
-  return fetch("pymini_files.json", { cache: "no-store" })
-    .then((response) => response.json())
-    .then(async (files) => {
-      fsMkdir("/pymini_src");
-      for (let index = 0; index < files.length; index += 1) {
-        const relative = files[index];
-        const text = await fetchText(relative);
-        const full = "/pymini_src/" + relative;
-        fsMkdir(full.slice(0, full.lastIndexOf("/")));
-        app.pyodide.FS.writeFile(full, text, { encoding: "utf8" });
-        app.pyminiFiles[relative] = text;
-        setBoot(`安装 pymini（${index + 1}/${files.length}）`, 55 + (index / files.length) * 30);
-      }
-    });
+  // 优先单文件 bundle：一次请求装完，手机上明显更快
+  return fetch("pymini_bundle.json", { cache: "no-store" })
+    .then((response) => {
+      if (!response.ok) throw new Error("no bundle");
+      return response.json();
+    })
+    .then((entries) => writePyminiFiles(entries))
+    .catch(() =>
+      fetch("pymini_files.json", { cache: "no-store" })
+        .then((response) => response.json())
+        .then(async (files) => {
+          const entries = {};
+          for (const relative of files) {
+            entries[relative] = await fetchText(relative);
+          }
+          writePyminiFiles(entries);
+        })
+    );
 }
 
 async function fetchText(url) {
@@ -1587,6 +1620,8 @@ function bindEvents() {
   };
   $("#btn-menu").onclick = () => showPage(drawersMode() ? "files" : "more");
   $("#btn-more").onclick = () => showPage("more");
+  $("#btn-undo").onclick = () => { Editor.cm.undo(); FX.haptic(6); };
+  $("#btn-redo").onclick = () => { Editor.cm.redo(); FX.haptic(6); };
   $("#btn-more-close").onclick = () => showPage("editor");
   $("#scrim").onclick = () => closeDrawers();
 
@@ -1645,6 +1680,12 @@ function bindEvents() {
       Editor.focus();
       FX.haptic(4);
     };
+  });
+  ["#console-out", "#console-err"].forEach((selector) => {
+    const node = $(selector);
+    if (node) new MutationObserver(scrollConsoleToEnd).observe(node, {
+      childList: true, characterData: true, subtree: true,
+    });
   });
   $("#boot-retry").onclick = () => {
     $("#boot-error").textContent = "";

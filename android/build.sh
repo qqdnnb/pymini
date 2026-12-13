@@ -9,6 +9,9 @@ BT=$SDK/build-tools/29.0.3
 R8=${R8_JAR:-/root/.tools/android/r8-8.5.35.jar}
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
+
+# 源码打成单文件，减少启动请求
+python3 "$ROOT/tools/pack_assets.py"
 BUILD=$HERE/build
 OUT=${1:-$HERE/pymini-android.apk}
 ASSETS=$HERE/assets
@@ -61,7 +64,7 @@ if [ -d "$HERE/res" ]; then
 fi
 "$BT/aapt2" link -o "$BUILD/base.apk" -I "$AJAR" --manifest "$HERE/AndroidManifest.xml" \
   -A "$ASSETS" "${RES_ARG[@]}" --min-sdk-version 23 --target-sdk-version 33 \
-  --version-code 29 --version-name "0.18.0"
+  --version-code 30 --version-name "0.18.1"
 
 cd "$BUILD"
 cp base.apk unsigned.apk
