@@ -120,6 +120,7 @@ function closeDrawers() {
   if (scrim) scrim.hidden = true;
   $$(".nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.goto === "editor"));
   app.page = "editor";
+  FX.haptic(8);
 }
 
 function showPage(name) {
@@ -166,6 +167,7 @@ function showPage(name) {
   }
   $$(".nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.goto === name));
   app.page = name;
+  FX.haptic(8);
   requestAnimationFrame(() => {
     updateNavPill();
     if (name === "editor" || isWide()) setTimeout(() => Editor.refresh(), 70);

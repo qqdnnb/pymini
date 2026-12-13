@@ -669,15 +669,13 @@ body {
   -webkit-mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 16px), transparent);
   mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 16px), transparent);
 }
-.more-row:nth-child(1) { animation-delay: 0ms; }
-.more-row:nth-child(2) { animation-delay: 34ms; }
-.more-row:nth-child(3) { animation-delay: 68ms; }
-.more-row:nth-child(4) { animation-delay: 102ms; }
-.more-row:nth-child(5) { animation-delay: 136ms; }
-.more-row:nth-child(6) { animation-delay: 170ms; }
-.more-row:nth-child(7) { animation-delay: 204ms; }
-.more-row:nth-child(8) { animation-delay: 238ms; }
-.more-row:nth-child(9) { animation-delay: 272ms; }
+.more-section {
+  padding: 14px 8px 4px;
+  font-size: 10.5px;
+  letter-spacing: 1.6px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
 .more-row {
   width: 100%;
   display: flex; align-items: center; gap: 13px;

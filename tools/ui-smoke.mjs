@@ -165,6 +165,17 @@ assert($("#page-files").classList.contains("active"), "左缘右滑打开文件�
 swipe(260, 120);
 assert(!$("#page-files").classList.contains("active"), "抽屉上左滑关闭");
 
+function setWidth(width) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  window.dispatchEvent(new window.Event("resize"));
+}
+setWidth(980);
+assert(window.document.documentElement.classList.contains("compact"), "980px 仍为紧凑单页");
+setWidth(1400);
+assert(!window.document.documentElement.classList.contains("compact"), "1400px 才进三栏");
+setWidth(400);
+assert(window.document.documentElement.classList.contains("compact"), "400px 回到紧凑单页");
+
 if (errors.length) {
   console.log("\nERRORS:");
   for (const err of errors) console.log(" -", err);
