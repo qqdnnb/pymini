@@ -577,7 +577,8 @@ function renderProblems() {
   badge.classList.add("pop");
   const first = app.problems[0];
   errorBar.hidden = false;
-  errorBar.textContent = `第 ${first.line} 行：${first.message}`;
+  errorBar.textContent = `第 ${first.line} 行：${first.message}（点此跳转）`;
+  errorBar.onclick = () => Editor.jump(first.line, first.col);
   for (const problem of app.problems) {
     const row = document.createElement("div");
     row.className = "problem-row " + (problem.severity === 1 ? "error" : "warning");
@@ -1626,6 +1627,7 @@ function bindEvents() {
   };
   $("#btn-menu").onclick = () => showPage(drawersMode() ? "files" : "more");
   $("#btn-more").onclick = () => showPage("more");
+  $("#btn-command").onclick = () => openCommandPalette();
   $("#btn-undo").onclick = () => { Editor.cm.undo(); FX.haptic(6); };
   $("#btn-redo").onclick = () => { Editor.cm.redo(); FX.haptic(6); };
   $("#btn-more-close").onclick = () => showPage("editor");
@@ -1674,7 +1676,7 @@ function bindEvents() {
     ]);
   };
   $("#btn-import").onclick = importFile;
-  $("#btn-export").onclick = exportProject;
+  $("#btn-export").onclick = exportActive;
   $("#btn-clear").onclick = clearConsole;
   $("#btn-copy-out").onclick = () => {
     const out = $("#console-out").textContent + "\n" + $("#console-err").textContent;
@@ -1783,14 +1785,83 @@ function formatActive() {
   }
 }
 
-function openSnippets() {
-  const items = [
-    { name: "def 函数", text: "def function(args):\n    pass\n" },
-    { name: "class 类", text: "class Name:\n    def __init__(self):\n        pass\n" },
-    { name: "for 循环", text: "for item in items:\n    pass\n" },
-    { name: "try/except", text: "try:\n    pass\nexcept Exception as err:\n    print(err)\n" },
-    { name: "with 文件", text: "with open(path) as f:\n    pass\n" },
+function jumpToError() {
+  const err = $("#console-err");
+  const match = err && /line (\d+)/.exec(err.textContent || "");
+  if (!match) {
+    toast("没有运行错误可跳转");
+    return;
+  }
+  Editor.jump(parseInt(match[1], 10), 1);
+}
+
+function openCommandPalette() {
+  const actions = [
+    ["运行当前文件", runCurrent],
+    ["停止运行", stopRun],
+    ["打开文件（系统）", importFile],
+    ["保存到本机", exportActive],
+    ["新建文件", () => createFileIn(currentFolder())],
+    ["新建文件夹", () => promptDialog("新建文件夹", "newfolder", (name) => {
+      Workspace.createFolder(uniquePath(currentFolder() ? `${currentFolder()}/${name}` : name));
+      Workspace.save();
+      renderTree();
+    })],
+    ["插入代码片段", openSnippets],
+    ["格式化代码", formatActive],
+    ["搜索 / 替换", () => Editor.cm.execCommand("find")],
+    ["撤销", () => Editor.cm.undo()],
+    ["重做", () => Editor.cm.redo()],
+    ["跳到错误行", jumpToError],
+    ["清空控制台", clearConsole],
+    ["导出项目 zip", exportProject],
+    ["导入项目 zip", importProject],
+    ["设备文件", () => openDeviceBrowser("/storage/emulated/0")],
+    ["设置", openSettings],
+    ["关于", openAbout],
+    ["检查更新", checkUpdate],
   ];
+  showDialog({
+    title: "命令面板",
+    bodyHtml: '<input id="cmd-input" autocomplete="off" placeholder="输入命令，回车执行"><div id="cmd-list" class="cmd-list"></div>',
+    okLabel: "关闭",
+    showCancel: false,
+    onOk: () => null,
+  });
+  const input = $("#cmd-input");
+  const list = $("#cmd-list");
+  const render = (query) => {
+    list.innerHTML = "";
+    const keyword = String(query || "").toLowerCase();
+    actions
+      .filter(([label]) => label.toLowerCase().includes(keyword))
+      .forEach(([label, action]) => {
+        const row = document.createElement("button");
+        row.className = "sheet-row";
+        row.textContent = label;
+        row.onclick = () => { closeDialog(); action(); };
+        list.appendChild(row);
+      });
+    if (!list.children.length) {
+      list.innerHTML = '<div class="sheet-row" style="color:var(--muted)">没有匹配的命令</div>';
+    }
+  };
+  render("");
+  input.oninput = () => render(input.value);
+  input.onkeydown = (event) => {
+    if (event.key === "Enter") {
+      const first = list.querySelector("button");
+      if (first) first.click();
+    }
+  };
+  setTimeout(() => input.focus(), 80);
+}
+
+function openSnippets() {
+  const items = (typeof SNIPPETS !== "undefined" ? SNIPPETS : []).map((item) => ({
+    name: item.label,
+    text: item.text,
+  }));
   menuDialog("插入代码片段", items.map((item) => ({
     label: item.name,
     action: () => {

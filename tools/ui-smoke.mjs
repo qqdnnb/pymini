@@ -193,6 +193,12 @@ assert(!!$("#btn-undo") && !!$("#btn-redo"), "顶栏有撤销/重做");
 $("#btn-undo").dispatchEvent(new window.Event("click", { bubbles: true }));
 $("#btn-redo").dispatchEvent(new window.Event("click", { bubbles: true }));
 
+$("#btn-command").dispatchEvent(new window.Event("click", { bubbles: true }));
+assert(!$("#dialog-mask").hidden, "命令面板可打开");
+assert(!!$("#cmd-input"), "命令面板有输入框");
+assert($("#cmd-list").children.length > 5, "命令列表有内容");
+window.pyminiHandleBack();
+
 $("#opt-settings").dispatchEvent(new window.Event("click", { bubbles: true }));
 assert(!$("#dialog-mask").hidden, "打开弹窗");
 assert(window.pyminiHandleBack() === true, "返回键先关弹窗");

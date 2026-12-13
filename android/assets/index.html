@@ -52,6 +52,9 @@
     <span id="top-title">pymini</span>
   </div>
   <div class="top-actions">
+    <button id="btn-command" class="icon-btn" aria-label="命令面板">
+      <svg class="icon"><use href="#i-terminal"/></svg>
+    </button>
     <button id="btn-undo" class="icon-btn" aria-label="撤销">
       <svg class="icon"><use href="#i-undo"/></svg>
     </button>
@@ -95,11 +98,11 @@
       </button>
       <button id="btn-import" class="quick-action">
         <span class="qa-icon qa-blue"><svg class="icon"><use href="#i-upload"/></svg></span>
-        <span class="qa-label">导入</span>
+        <span class="qa-label">打开</span>
       </button>
       <button id="btn-export" class="quick-action">
         <span class="qa-icon qa-orange"><svg class="icon"><use href="#i-package"/></svg></span>
-        <span class="qa-label">打包</span>
+        <span class="qa-label">保存</span>
       </button>
     </div>
     <div id="file-tree" class="file-tree" role="tree" aria-label="文件树"></div>
