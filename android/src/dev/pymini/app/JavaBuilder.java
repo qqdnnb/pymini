@@ -105,7 +105,7 @@ public class JavaBuilder {
         try {
             org.json.JSONObject files = new org.json.JSONObject();
             files.put("user/App.java", sourceCode);
-            return buildApk(appName, files.toString(), null);
+            return buildApk(appName, "1.0", files.toString(), null);
         } catch (Exception err) {
             return "打包失败：" + err;
         }
@@ -135,7 +135,7 @@ public class JavaBuilder {
         return list.toArray(new Path[0]);
     }
 
-    private void repackTemplate(File classesDex, File output, String appName, byte[] icon) throws Exception {
+    private void repackTemplate(File classesDex, File output, String appName, String versionName, byte[] icon) throws Exception {
         File template = asset("template.apk");
         try (ZipFile zip = new ZipFile(template);
              ZipOutputStream out = new ZipOutputStream(new FileOutputStream(output))) {
@@ -148,6 +148,9 @@ public class JavaBuilder {
                 if (name.equals("resources.arsc")) {
                     byte[] data = readAll(zip.getInputStream(entry));
                     out.write(patchLabel(data, appName));
+                } else if (name.equals("AndroidManifest.xml")) {
+                    byte[] data = readAll(zip.getInputStream(entry));
+                    out.write(patchVersion(data, versionName));
                 } else if (icon != null && name.startsWith("res/") && name.endsWith("ic_launcher.png")) {
                     out.write(icon);
                 } else {
@@ -206,6 +209,29 @@ public class JavaBuilder {
         return result;
     }
 
+    private static byte[] patchVersion(byte[] data, String versionName) {
+        String placeholder = "VVVVVVVVVVVV";
+        byte[] needle = placeholder.getBytes(java.nio.charset.StandardCharsets.UTF_16LE);
+        int index = -1;
+        outer:
+        for (int i = 0; i + needle.length <= data.length; i++) {
+            for (int j = 0; j < needle.length; j++) {
+                if (data[i + j] != needle[j]) continue outer;
+            }
+            index = i;
+            break;
+        }
+        if (index < 0) return data;
+        String version = (versionName == null || versionName.trim().isEmpty()) ? "1.0" : versionName.trim();
+        if (version.length() > placeholder.length()) version = version.substring(0, placeholder.length());
+        StringBuilder padded = new StringBuilder(version);
+        while (padded.length() < placeholder.length()) padded.append(' ');
+        byte[] raw = padded.toString().getBytes(java.nio.charset.StandardCharsets.UTF_16LE);
+        byte[] result = data.clone();
+        System.arraycopy(raw, 0, result, index, raw.length);
+        return result;
+    }
+
     private void signApk(File input, File output) throws Exception {
         KeyStore store = KeyStore.getInstance("JKS");
         try (InputStream in = new java.io.FileInputStream(asset("keystore.bin"))) {
@@ -244,7 +270,7 @@ public class JavaBuilder {
     }
 
     /** filesJson: {"user/App.java": "源码", ...} */
-    public String buildApk(String appName, String filesJson, String iconBase64) {
+    public String buildApk(String appName, String versionName, String filesJson, String iconBase64) {
         StringBuilder log = new StringBuilder();
         try {
             org.json.JSONObject files = new org.json.JSONObject(filesJson);
@@ -278,7 +304,7 @@ public class JavaBuilder {
             if (iconBase64 != null && !iconBase64.isEmpty()) {
                 icon = android.util.Base64.decode(iconBase64, android.util.Base64.DEFAULT);
             }
-            repackTemplate(userDex, unsigned, appName, icon);
+            repackTemplate(userDex, unsigned, appName, versionName, icon);
             File signed = new File(toolsDir(), "work/app-signed.apk");
             signApk(unsigned, signed);
             log.append("APK 生成：" ).append(signed.length()).append(" bytes\n");

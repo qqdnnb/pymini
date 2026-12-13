@@ -1981,6 +1981,7 @@ function openPackApk() {
   showDialog({
     title: "打包 APK",
     bodyHtml: `<label>应用名</label><input id="pack-name" value="${escapeHtml(Workspace.state.project || "pymini App")}">
+      <label>版本名</label><input id="pack-version" value="1.0">
       <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
         <button id="pack-icon" class="tool-btn">选择图标…</button>
         <span id="pack-icon-info" style="color:var(--muted);font-size:12px">未选择（用默认图标）</span>
@@ -1990,11 +1991,12 @@ function openPackApk() {
     showCancel: true,
     onOk: () => {
       const name = ($("#pack-name") && $("#pack-name").value) || "pymini App";
+      const version = ($("#pack-version") && $("#pack-version").value) || "1.0";
       toast("正在编译并打包…");
       setTimeout(() => {
         let result = "";
         try {
-          result = Android.buildApk(name, JSON.stringify(javaFiles), app.packIcon || "");
+          result = Android.buildApk(name, version, JSON.stringify(javaFiles), app.packIcon || "");
         } catch (err) { result = String(err); }
         const ok = result.includes("已保存：");
         showDialog({
