@@ -804,6 +804,17 @@ class VM:
                     else:
                         stack.append(item)
                         frame.pc += 1
+                elif op == "FOR_ITER_VALUE":
+                    iterator = stack[-1]
+                    try:
+                        item = next(iterator)
+                    except StopIteration as stop:
+                        stack.pop()
+                        stack.append(getattr(stop, "value", None))
+                        frame.pc = arg
+                    else:
+                        stack.append(item)
+                        frame.pc += 1
                 elif op == "RETURN":
                     result = stack.pop()
                     frames.pop()

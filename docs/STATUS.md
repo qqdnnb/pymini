@@ -37,7 +37,7 @@
 | 19 | async/await | ✅ | `async def/await/async for/async with` + 最小 `asyncio`（v0.14） |
 | 20 | match/case | ✅ | 字面量/序列/映射/类/或/as/守卫（v0.9） |
 | 21 | bytes/bytearray | ✅ | b 字面量、内建、二进制文件（v0.9） |
-| 22 | 生成器 send/throw/close | ✅ | v0.9；`yield from` 返回值仍为 `None`（已注明） |
+| 22 | 生成器 send/throw/close | ✅ | v0.9；v0.17 起 `yield from` 返回子生成器的 `return` 值 |
 | 23 | 异常链 | ✅ | `raise ... from`、`__cause__`/`__context__`（v0.8/0.9） |
 | 24 | with 内 return 调 `__exit__` | ✅ | v0.9 |
 | 25 | 相对导入 | ✅ | `from .x`/`from ..pkg`，真实包结构校验（v0.9） |

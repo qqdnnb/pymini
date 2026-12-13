@@ -71,7 +71,7 @@ platform, and an `r8` jar; no Gradle).
 
 - No `async`/`await`, no C extensions, no real threads, no `.pyc`
 - Metaclass support is simplified (it does not require inheriting `type`)
-- `yield from` still returns `None`; no `memoryview`
+- no `memoryview`
 - Stdlib is a subset; parts are host adapters
 - Tracebacks omit CPython's `^^^^` markers
 - Chain comparisons evaluate all comparands (no short-circuit)

@@ -79,6 +79,9 @@ SNIPPETS = [
     'import asyncio\n\nasync def f():\n    await asyncio.sleep(0)\n    return "ok"\n\nprint(asyncio.run(f()))',
     'import asyncio\n\nclass Counter:\n    def __init__(self, limit):\n        self.limit = limit\n        self.index = 0\n\n    def __aiter__(self):\n        return self\n\n    async def __anext__(self):\n        if self.index >= self.limit:\n            raise StopAsyncIteration\n        self.index += 1\n        return self.index\n\nasync def collect():\n    items = []\n    async for item in Counter(3):\n        items.append(item)\n    return items\n\nprint(asyncio.run(collect()))',
     'import asyncio\n\nclass CM:\n    async def __aenter__(self):\n        print("enter")\n        return self\n\n    async def __aexit__(self, exc_type, exc, tb):\n        print("exit", exc_type is None)\n        return False\n\nasync def use():\n    async with CM():\n        print("body")\n\nasyncio.run(use())',
+    # yield from 的返回值
+    'def inner():\n    yield 1\n    return "ret"\ndef outer():\n    value = yield from inner()\n    print("got", value)\n    yield 99\nfor item in outer():\n    print("item", item)',
+    'def empty():\n    if False:\n        yield\n    return 42\ndef main():\n    result = yield from empty()\n    return result\nprint(list(main()))',
     # 解包展开
     'xs = [1, 2]\nprint([*xs, 3], [0, *xs])',
     'print({**{"a": 1}, "b": 2})',

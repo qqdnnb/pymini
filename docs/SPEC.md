@@ -108,7 +108,7 @@
 1. `async`/`await` 为同步驱动实现：`asyncio.run` 按顺序驱动协程，没有真正的事件循环、
    并发、任务取消与 `asyncio.Queue` 等；metaclass 为简化版（不校验是否继承 `type`）。
 2. `b"bytes"` 与 `bytearray` 已支持（`memoryview` 未实现）。
-3. 生成器 `send()`/`throw()`/`close()` 已支持；`yield from` 的返回值仍固定为 `None`。
+3. 生成器 `send()`/`throw()`/`close()` 已支持；`yield from` 已返回子生成器的 `return` 值。
 4. f-string 支持动态宽度（`f"{x:>{w}}"`），更复杂的嵌套说明符仍有限。
 5. `except*`（异常组）未实现；`raise ... from`、`__cause__`/`__context__` 已支持。
 6. `with` 体内 `return`/`break` 会触发 `__exit__`（已对齐）。

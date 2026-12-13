@@ -38,7 +38,7 @@ pymini -c "print(1 + 2)"
   装饰器（含带参数的装饰器）、运算符重载等魔法方法
 - 异常：`try/except/else/finally`、`raise`（类/实例/裸重抛）、`assert`、内建异常类体系、
   未捕获异常的调用栈（外层在前、带源码行）
-- 生成器：`yield`、`yield from`、`next()`/`send()`/`throw()`/`close()`、生成器推导式
+- 生成器：`yield`、`yield from`（含子生成器返回值）、`next()`/`send()`/`throw()`/`close()`、生成器推导式
 - 异步：`async def` / `await` / `async for` / `async with`，以及最小 `asyncio`（`run`/`sleep`/`gather`）；
   没有真正的事件循环与并发（协程按同步方式驱动）
 - 推导式：列表 / 集合 / 字典 / 生成器，多 `for`、`if`

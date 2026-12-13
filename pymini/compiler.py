@@ -783,12 +783,12 @@ class Compiler:
             self.expr(e.value)
             self.code.emit("GET_ITER", line=line)
             start = len(self.code.instrs)
-            forjmp = self.code.emit("FOR_ITER", None, line)
+            forjmp = self.code.emit("FOR_ITER_VALUE", None, line)
             self.code.emit("YIELD_VALUE", line=line)
             self.code.emit("POP_TOP", line=line)  # 丢掉 send 进来的值
             self.code.emit("JUMP", start, line)
             self.code.patch(forjmp, len(self.code.instrs))
-            self.code.emit("LOAD_CONST", self.code.add_const(None), line)
+            # 子生成器耗尽时 FOR_ITER_VALUE 已把 StopIteration.value 压栈
         elif isinstance(e, nodes.List):
             if any(isinstance(item, nodes.Starred) for item in e.items):
                 self.code.emit("BUILD_LIST", 0, line)
