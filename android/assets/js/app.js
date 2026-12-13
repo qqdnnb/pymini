@@ -1289,18 +1289,38 @@ const LIB_CANDIDATES = [
 ];
 const loadedLibs = new Set();
 
+let libPackages = null;
+
 function renderLibs() {
   const host = $("#libs-list");
+  const search = $("#lib-search");
+  if (!libPackages) {
+    host.innerHTML = '<div class="problem-row"><span class="where">提示</span><span class="msg">正在加载包列表…</span></div>';
+    fetch("pyodide/pyodide-lock.json", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((lock) => {
+        libPackages = Object.keys(lock.packages || {}).sort();
+        renderLibs();
+      })
+      .catch(() => {
+        libPackages = LIB_CANDIDATES.map(([name]) => name);
+        renderLibs();
+      });
+    return;
+  }
+  const keyword = (search && search.value || "").trim().toLowerCase();
+  const favorites = new Set(LIB_CANDIDATES.map(([name]) => name));
+  const names = libPackages.filter((name) => !keyword || name.includes(keyword));
   host.innerHTML = "";
   const hint = document.createElement("div");
   hint.className = "problem-row";
-  hint.innerHTML = '<span class="where">提示</span><span class="msg">从 Pyodide 官方仓库加载（首次需要联网）；加载后 pymini 代码里可直接 import。</span>';
+  hint.innerHTML = `<span class="where">共</span><span class="msg">${names.length} 个可安装包（搜索筛选），点击「加载」后可直接 import。</span>`;
   host.appendChild(hint);
-  for (const [name, desc] of LIB_CANDIDATES) {
+  names.slice(0, 120).forEach((name) => {
     const row = document.createElement("div");
     row.className = "lib-row" + (loadedLibs.has(name) ? " loaded" : "");
     row.innerHTML = `<span class="lib-name">${name}</span>
-      <span class="lib-desc">${desc}</span>`;
+      <span class="lib-desc">${favorites.has(name) ? "常用" : ""}</span>`;
     const button = document.createElement("button");
     button.className = "tool-btn";
     button.textContent = loadedLibs.has(name) ? "已加载" : "加载";
@@ -1308,7 +1328,7 @@ function renderLibs() {
     button.onclick = () => loadLib(name, button);
     row.appendChild(button);
     host.appendChild(row);
-  }
+  });
 }
 
 async function loadLib(name, button) {
@@ -1818,6 +1838,8 @@ function bindEvents() {
     $("#boot-retry").style.display = "none";
     boot();
   };
+  const libSearch = $("#lib-search");
+  if (libSearch) libSearch.oninput = () => renderLibs();
   $$(".out-tab[data-tab]").forEach((tab) => {
     tab.onclick = () => switchOutTab(tab.dataset.tab);
   });

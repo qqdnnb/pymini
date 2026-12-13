@@ -1132,3 +1132,6 @@ body { padding: 0; gap: 0; }
 .project-row { display: flex; align-items: center; gap: 4px; }
 .project-row .sheet-row { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-row .mini-btn { padding: 6px 9px; font-size: 14px; }
+
+.lib-search-wrap { padding: 10px 12px 2px; }
+#lib-search { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: #2c2c2e; color: var(--text); outline: none; }
