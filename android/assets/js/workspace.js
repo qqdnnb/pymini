@@ -90,6 +90,22 @@ print(functools.reduce(lambda a, b: a + b, range(1, 6)))
 `,
 };
 
+const JAVA_APP = `package user;
+
+import android.app.Activity;
+import android.widget.TextView;
+
+public class App {
+    public static void main(Activity activity) {
+        TextView view = new TextView(activity);
+        view.setTextSize(24);
+        view.setPadding(48, 96, 48, 48);
+        view.setText("你好，这是用 pymini 打包的 App");
+        activity.setContentView(view);
+    }
+}
+`;
+
 const Workspace = {
   KEY: "pymini.workspace.v2",
   PROJECTS_KEY: "pymini.projects.v1",
@@ -178,11 +194,19 @@ const Workspace = {
     return true;
   },
 
-  createProject(name) {
+  createProject(name, kind) {
     const map = this.projects();
     if (map[name]) return false;
     map[this.state.project] = this.snapshot();
-    map[name] = { files: { ...DEFAULT_FILES }, tabs: ["main.py"], active: "main.py", expanded: { examples: true }, updated: Date.now() };
+    if (kind === "java") {
+      map[name] = {
+        files: { "user/App.java": JAVA_APP, "README.md": "运行「命令面板 → 打包 APK」生成安装包。\n" },
+        tabs: ["user/App.java"], active: "user/App.java",
+        expanded: {}, updated: Date.now(),
+      };
+    } else {
+      map[name] = { files: { ...DEFAULT_FILES }, tabs: ["main.py"], active: "main.py", expanded: { examples: true }, updated: Date.now() };
+    }
     this.writeProjects(map);
     return this.openProject(name);
   },

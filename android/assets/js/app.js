@@ -365,17 +365,24 @@ function openProjectList() {
   const body = $("#dialog-body");
   const create = document.createElement("button");
   create.className = "sheet-row";
-  create.textContent = "＋ 新建项目";
+  create.textContent = "＋ 新建 Python 项目";
   create.onclick = () => {
     closeDialog();
-    promptDialog("新建项目", "project", (name) => {
+    promptDialog("新建 Python 项目", "project", (name) => {
       if (!name) return;
-      if (Workspace.createProject(name)) {
-        refreshProjectUI();
-        toast("已创建项目：" + name);
-      } else {
-        toast("项目已存在");
-      }
+      if (Workspace.createProject(name, "python")) { refreshProjectUI(); toast("已创建：" + name); }
+      else { toast("项目已存在"); }
+    });
+  };
+  const createJava = document.createElement("button");
+  createJava.className = "sheet-row";
+  createJava.textContent = "＋ 新建 Java 项目（可打包 APK）";
+  createJava.onclick = () => {
+    closeDialog();
+    promptDialog("新建 Java 项目", "project", (name) => {
+      if (!name) return;
+      if (Workspace.createProject(name, "java")) { refreshProjectUI(); toast("已创建：" + name); }
+      else { toast("项目已存在"); }
     });
   };
   const exit = document.createElement("button");
@@ -393,6 +400,7 @@ function openProjectList() {
     }
   };
   body.appendChild(create);
+  body.appendChild(createJava);
   body.appendChild(exit);
 }
 
@@ -632,6 +640,7 @@ function loadActiveFile() {
     Editor.setText("");
     return;
   }
+  Editor.setLanguage(active);
   Editor.setText(Workspace.state.files[active] || "");
   setTimeout(() => { Editor.refresh(); scheduleLint(); }, 30);
 }
@@ -644,6 +653,11 @@ function scheduleLint() {
 
 function refreshProblems() {
   if (!app.api) return;
+  if (Workspace.state.active && !Workspace.state.active.endsWith(".py")) {
+    app.problems = [];
+    renderProblems();
+    return;
+  }
   const text = Editor.getText();
   let problems = [];
   try {

@@ -18,6 +18,13 @@ const Editor = {
   sigTimer: 0,
   multi: { offsets: [], syncing: false },
 
+  setLanguage(path) {
+    const java = /\.java$/i.test(path || "");
+    this.javaMode = java;
+    this.cm.setOption("mode", java ? "text/x-java" : "python");
+    this.cm.setOption("lint", java ? false : { delay: 600, lintOnChange: true });
+  },
+
   init(api, callbacks) {
     this.api = api;
     this.callbacks = callbacks || {};
@@ -125,6 +132,7 @@ const Editor = {
         }, 80);
         return;
       }
+      if (this.javaMode) return;
       if (!/[A-Za-z_\u4e00-\u9fff]/.test(typed) || change.origin === "paste") return;
       clearTimeout(this.hintTimer);
       this.hintTimer = setTimeout(() => {
