@@ -1970,6 +1970,41 @@ function runJavaPackTest() {
   }, 60);
 }
 
+function openPackApk() {
+  if (!(window.Android && Android.buildApk)) { toast("当前环境不支持打包"); return; }
+  const javaFiles = {};
+  for (const [path, text] of Object.entries(Workspace.state.files)) {
+    if (path.endsWith(".java")) javaFiles[path] = text;
+  }
+  if (!Object.keys(javaFiles).length) {
+    toast("项目里没有 .java 文件（例如 user/App.java）");
+    return;
+  }
+  promptDialog("打包 APK", Workspace.state.project || "pymini App", (name) => {
+    toast("正在编译并打包…");
+    setTimeout(() => {
+      let result = "";
+      try {
+        result = Android.buildApk(name || "pymini App", JSON.stringify(javaFiles));
+      } catch (err) {
+        result = String(err);
+      }
+      const ok = result.includes("已保存：");
+      showDialog({
+        title: ok ? "打包完成" : "打包失败",
+        bodyHtml: `<pre style="white-space:pre-wrap;font-size:11px;max-height:50vh;overflow:auto">${escapeHtml(result)}</pre>`,
+        okLabel: ok ? "安装" : "好",
+        showCancel: true,
+        onOk: () => {
+          if (ok) {
+            try { toast(Android.installLastApk()); } catch (err) { toast("安装失败：" + err); }
+          }
+        },
+      });
+    }, 60);
+  });
+}
+
 function runSelfTest() {
   const lines = [];
   lines.push("app.ready = " + app.ready);
@@ -2010,7 +2045,7 @@ function openCommandPalette() {
     ["跳到错误行", jumpToError],
     ["运行自检", runSelfTest],
     ["Java 编译测试", runJavaCompileTest],
-    ["打包测试 APK", runJavaPackTest],
+    ["打包 APK", openPackApk],
     ["清空控制台", clearConsole],
     ["导出项目 zip", exportProject],
     ["导入项目 zip", importProject],

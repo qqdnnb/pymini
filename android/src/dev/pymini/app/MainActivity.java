@@ -320,6 +320,25 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String buildApk(String appName, String filesJson) {
+            return new JavaBuilder(MainActivity.this).buildApk(appName, filesJson);
+        }
+
+        @JavascriptInterface
+        public String installLastApk() {
+            String path = JavaBuilder.lastApk();
+            if (path == null) {
+                return "还没有生成 APK";
+            }
+            try {
+                installPackage(new File(path));
+                return "已交给系统安装器";
+            } catch (Exception err) {
+                return "安装失败：" + err;
+            }
+        }
+
+        @JavascriptInterface
         public String appVersion() {
             return versionName();
         }

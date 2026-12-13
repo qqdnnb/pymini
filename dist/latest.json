@@ -1,10 +1,10 @@
 {
-  "version": "0.19.1",
-  "tag": "v0.19.1-android",
-  "notes": "AIDE-lite：ECJ 编译 + d8 + 模板重签（打包测试）",
-  "apk": "https://github.com/qqdnnb/pymini/releases/download/v0.19.1-android/pymini-android.apk",
+  "version": "0.19.2",
+  "tag": "v0.19.2-android",
+  "notes": "正式打包 APK：编译项目 .java、输出 Download、可直接安装",
+  "apk": "https://github.com/qqdnnb/pymini/releases/download/v0.19.2-android/pymini-android.apk",
   "mirrors": [
-    "https://github.com/qqdnnb/pymini/releases/download/v0.19.1-android/pymini-android.apk"
+    "https://github.com/qqdnnb/pymini/releases/download/v0.19.2-android/pymini-android.apk"
   ],
-  "sha256": "c19e5135e15298d84289427f065f55efaa6dc54da8b1116dd0a79c997c769160"
+  "sha256": "20d7b35d26dfa9e66235f767b7a4b80d9a942d2fe370bddf18ffba836083d274"
 }

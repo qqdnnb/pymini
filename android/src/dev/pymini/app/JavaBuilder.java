@@ -102,40 +102,13 @@ public class JavaBuilder {
 
     /** 编译模板 MainActivity + 用户 user.App，生成可安装 APK。 */
     public String buildTestApk(String appName, String sourceCode) {
-        StringBuilder log = new StringBuilder();
         try {
-            File androidJar = asset("android.jar");
-            List<String> names = new ArrayList<>();
-            List<String> sources = new ArrayList<>();
-            names.add("dev.pymini.userapp.MainActivity");
-            sources.add(read(asset("template-src/MainActivity.java")));
-            names.add("user.App");
-            sources.add(sourceCode);
-            String result = compileSources(names, sources);
-            log.append(result);
-            if (!result.contains("ECJ: 成功")) return log.toString();
-
-            File dexDir = new File(toolsDir(), "work/dex");
-            deleteTree(dexDir);
-            dexDir.mkdirs();
-            runD8(new File(toolsDir(), "work/classes"), dexDir, androidJar);
-            File userDex = new File(dexDir, "classes.dex");
-            if (!userDex.exists()) return log.append("d8 未生成 classes.dex\n").toString();
-            log.append("dex: ").append(userDex.length()).append(" bytes\n");
-
-            File unsigned = new File(toolsDir(), "work/app-unsigned.apk");
-            repackTemplate(userDex, unsigned);
-            File signed = new File(toolsDir(), "work/app-signed.apk");
-            signApk(unsigned, signed);
-            log.append("APK: ").append(signed.getAbsolutePath())
-                    .append(" (").append(signed.length()).append(" bytes)\n");
-            log.append("包名固定 dev.pymini.userapp，可直接安装。\n");
-        } catch (Throwable err) {
-            StringWriter trace = new StringWriter();
-            err.printStackTrace(new PrintWriter(trace));
-            log.append("打包失败：\n").append(trace);
+            org.json.JSONObject files = new org.json.JSONObject();
+            files.put("user/App.java", sourceCode);
+            return buildApk(appName, files.toString());
+        } catch (Exception err) {
+            return "打包失败：" + err;
         }
-        return log.toString();
     }
 
     private void runD8(File classesDir, File outDir, File androidJar) throws Exception {
@@ -214,6 +187,79 @@ public class JavaBuilder {
         File[] children = file.listFiles();
         if (children != null) for (File child : children) deleteTree(child);
         file.delete();
+    }
+
+    private static String lastApkPath = null;
+
+    public static String lastApk() {
+        return lastApkPath;
+    }
+
+    /** filesJson: {"user/App.java": "源码", ...} */
+    public String buildApk(String appName, String filesJson) {
+        StringBuilder log = new StringBuilder();
+        try {
+            org.json.JSONObject files = new org.json.JSONObject(filesJson);
+            List<String> names = new ArrayList<>();
+            List<String> sources = new ArrayList<>();
+            names.add("dev.pymini.userapp.MainActivity");
+            sources.add(read(asset("template-src/MainActivity.java")));
+            java.util.Iterator<String> keys = files.keys();
+            while (keys.hasNext()) {
+                String path = keys.next();
+                String className = path.replaceAll("\\.java$", "").replace('/', '.').replace('\\', '.');
+                names.add(className);
+                sources.add(files.getString(path));
+            }
+            if (names.size() < 2) {
+                return "项目里没有 .java 文件（例如 user/App.java）";
+            }
+            String result = compileSources(names, sources);
+            log.append(result);
+            if (!result.contains("ECJ: 成功")) return log.toString();
+
+            File dexDir = new File(toolsDir(), "work/dex");
+            deleteTree(dexDir);
+            dexDir.mkdirs();
+            runD8(new File(toolsDir(), "work/classes"), dexDir, asset("android.jar"));
+            File userDex = new File(dexDir, "classes.dex");
+            if (!userDex.exists()) return log.append("d8 未生成 classes.dex\n").toString();
+
+            File unsigned = new File(toolsDir(), "work/app-unsigned.apk");
+            repackTemplate(userDex, unsigned);
+            File signed = new File(toolsDir(), "work/app-signed.apk");
+            signApk(unsigned, signed);
+            log.append("APK 生成：" ).append(signed.length()).append(" bytes\n");
+
+            File exported = exportToDownload(appName, signed);
+            lastApkPath = exported.getAbsolutePath();
+            log.append("已保存：").append(lastApkPath).append("\n");
+            log.append("包名 dev.pymini.userapp，可直接安装。\n");
+        } catch (Throwable err) {
+            StringWriter trace = new StringWriter();
+            err.printStackTrace(new PrintWriter(trace));
+            log.append("打包失败：\n").append(trace);
+        }
+        return log.toString();
+    }
+
+    private File exportToDownload(String appName, File apk) throws Exception {
+        String safe = (appName == null || appName.trim().isEmpty() ? "pymini-app" : appName.trim())
+                .replaceAll("[^\\w\\u4e00-\\u9fff.-]", "_");
+        if (!safe.toLowerCase().endsWith(".apk")) safe = safe + ".apk";
+        File downloads = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS);
+        File target = new File(downloads, safe);
+        try {
+            Files.copy(apk.toPath(), target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return target;
+        } catch (Throwable err) {
+            File fallback = new File(context.getExternalFilesDir(null), safe);
+            Files.copy(apk.toPath(), fallback.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return fallback;
+        }
     }
 
     public String compile(String className, String source) {
