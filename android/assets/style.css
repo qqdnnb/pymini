@@ -26,6 +26,26 @@
   --soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+html[data-ui="aurora"] {
+  --accent: #7aa8ff;
+  --accent-2: #a78bfa;
+  --accent-grad: linear-gradient(135deg, #7aa8ff 0%, #a78bfa 100%);
+  --ok: #4be0c0;
+  --warn: #ffcf5c;
+}
+
+html[data-ui="light"] {
+  --bg: #eef2f9;
+  --text: #151a24;
+  --muted: #5a6478;
+  --accent: #2f6cf5;
+  --accent-2: #7a5cf0;
+  --accent-grad: linear-gradient(135deg, #2f6cf5 0%, #7a5cf0 100%);
+  --ok: #12855a;
+  --warn: #a26200;
+  --error: #c81e3a;
+}
+
 html[data-theme="light"] {
   --bg: #eef1f6;
   --text: #181c25;
@@ -830,9 +850,57 @@ body {
   box-shadow: 0 0 0 3px rgba(247, 211, 84, 0.14);
 }
 .dialog-body label { display: block; margin: 11px 0 5px; color: var(--muted); font-size: 12px; }
-.dialog-actions { display: flex; gap: 9px; justify-content: flex-end; }
-.tool-btn.primary {
-  background: var(--accent-grad); color: #191305; border: none; font-weight: 800;
+.dialog-actions { display: flex; gap: 4px; justify-content: flex-end; align-items: center; }
+.dialog-actions .tool-btn {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 13.5px;
+  padding: 11px 14px;
+  border-radius: 12px;
+}
+.dialog-actions .tool-btn:active { background: rgba(247, 211, 84, 0.12); }
+.tool-btn.primary { background: none; color: var(--accent); border: none; font-weight: 800; }
+
+/* 底部操作表 */
+.dialog-mask.sheet { align-items: flex-end; padding: 0; background: rgba(4, 6, 10, 0.42); }
+.dialog.sheet-box {
+  width: 100%;
+  max-width: none;
+  border-radius: 26px 26px 0 0;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  animation: sheet-in 380ms var(--spring);
+}
+.dialog.sheet-box .dialog-title { text-align: center; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+.dialog.sheet-box .dialog-body { margin-bottom: 4px; }
+.dialog.sheet-box .sheet-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 12px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 14.5px;
+  text-align: left;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.dialog.sheet-box .sheet-row:active { background: rgba(255, 255, 255, 0.08); }
+.dialog.sheet-box .sheet-row.danger { color: var(--error); }
+.dialog.sheet-box .dialog-actions {
+  justify-content: center;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 6px;
+  margin-top: 4px;
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(48px); opacity: 0.4; }
+  60% { transform: translateY(-4px); opacity: 1; }
+  to { transform: translateY(0); }
 }
 
 .toast {
@@ -918,43 +986,35 @@ body {
   }
 }
 
-/* ---------------------------------------------------------------- 桌面/平板布局 */
-@media (max-width: 380px) {
-  #status-lint { display: none; }
-  .brand { font-size: 17px; }
-  .out-tab { padding: 9px 11px; font-size: 12px; }
+/* ---------------------------------------------------------------- 桌面/平板布局（由 JS 打 compact 类） */
+html:not(.compact) body { padding: 12px; gap: 12px; }
+html:not(.compact) #pages {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 380px;
+  gap: 12px;
 }
-
-@media (min-width: 900px) {
-  body { padding: 12px; gap: 12px; }
-  #pages {
-    display: grid;
-    grid-template-columns: 240px minmax(0, 1fr) 380px;
-    gap: 12px;
-  }
-  .page {
-    position: static;
-    inset: auto;
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-    height: 100%;
-  }
-  #bottom-nav { display: none; }
-  .symbol-bar { display: none; }
-  #page-more {
-    position: fixed;
-    right: 16px;
-    top: 84px;
-    bottom: 88px;
-    width: 360px;
-    z-index: 60;
-    display: none;
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-  }
-  #page-more.active { display: flex; animation: dialog-in 320ms var(--spring); }
-  #page-more { box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
-  .brand small { display: inline; }
+html:not(.compact) .page {
+  position: static;
+  inset: auto;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  height: 100%;
 }
+html:not(.compact) #bottom-nav { display: none; }
+html:not(.compact) .symbol-bar { display: none; }
+html:not(.compact) #page-more {
+  position: fixed;
+  right: 16px;
+  top: 84px;
+  bottom: 88px;
+  width: 360px;
+  z-index: 60;
+  display: none;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+html:not(.compact) #page-more.active { display: flex; animation: dialog-in 320ms var(--spring); }
+html:not(.compact) .brand small { display: inline; }

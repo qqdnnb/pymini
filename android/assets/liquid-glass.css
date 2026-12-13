@@ -39,6 +39,40 @@ html[data-theme="light"] {
   left: -10%; top: -18%;
   background: radial-gradient(circle at 40% 40%, rgba(247, 211, 84, 0.35), transparent 65%);
 }
+html[data-ui="aurora"] .aurora span:nth-child(1) {
+  background: radial-gradient(circle at 40% 40%, rgba(96, 140, 255, 0.46), transparent 65%);
+}
+html[data-ui="aurora"] .aurora span:nth-child(2) {
+  background: radial-gradient(circle at 50% 50%, rgba(167, 139, 250, 0.38), transparent 65%);
+}
+html[data-ui="aurora"] .aurora span:nth-child(3) {
+  background: radial-gradient(circle at 50% 50%, rgba(56, 210, 196, 0.30), transparent 65%);
+}
+html[data-ui="light"] .aurora { opacity: 0.5; }
+html[data-ui="light"] .aurora span:nth-child(1) {
+  background: radial-gradient(circle at 40% 40%, rgba(90, 130, 255, 0.35), transparent 65%);
+}
+html[data-ui="light"] .aurora span:nth-child(2) {
+  background: radial-gradient(circle at 50% 50%, rgba(167, 139, 250, 0.30), transparent 65%);
+}
+html[data-ui="light"] .aurora span:nth-child(3) {
+  background: radial-gradient(circle at 50% 50%, rgba(94, 224, 160, 0.26), transparent 65%);
+}
+html[data-ui="light"] .glass,
+html[data-ui="light"] .glass-soft,
+html[data-ui="light"] .glass-strong {
+  border-color: rgba(20, 28, 44, 0.10);
+  box-shadow: 0 16px 40px rgba(24, 31, 45, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html[data-ui="light"] .glass {
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.55));
+}
+html[data-ui="light"] .glass-soft {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.45));
+}
+html[data-ui="light"] .glass-strong {
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.78));
+}
 .aurora span:nth-child(2) {
   right: -14%; top: 8%;
   background: radial-gradient(circle at 50% 50%, rgba(94, 224, 160, 0.24), transparent 65%);

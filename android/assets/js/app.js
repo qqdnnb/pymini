@@ -10,7 +10,7 @@ const app = {
   stopRequested: false,
   problems: [],
   settings: { fontSize: 13.5, theme: "dracula", tabSize: 4, wrap: true,
-              uiScale: 1, outCollapsed: false, workerMode: false },
+              uiScale: 1, outCollapsed: false, workerMode: false, uiTheme: "dark" },
   pyminiFiles: {},
   runnerText: "",
   worker: null,
@@ -78,12 +78,20 @@ function applySettings() {
   Editor.setFontSize(app.settings.fontSize);
   Editor.setTabSize(app.settings.tabSize);
   Editor.cm.setOption("lineWrapping", !!app.settings.wrap);
+  document.documentElement.dataset.ui = app.settings.uiTheme || "dark";
   document.body.style.zoom = String(app.settings.uiScale || 1);
   setTimeout(() => Editor.refresh(), 60);
 }
 
+function updateCompact() {
+  const compact = window.innerWidth < 1100;
+  document.documentElement.classList.toggle("compact", compact);
+  return compact;
+}
+
 function isWide() {
-  return window.matchMedia("(min-width: 900px)").matches;
+  updateCompact();
+  return !document.documentElement.classList.contains("compact");
 }
 
 function updateNavPill() {
@@ -138,6 +146,8 @@ function updateSegIndicator() {
 /* ---------------------------------------------------------------- 对话框 */
 function closeDialog() {
   $("#dialog-mask").hidden = true;
+  $("#dialog-mask").classList.remove("sheet");
+  $("#dialog-box").classList.remove("sheet-box");
   $("#dialog-ok").onclick = null;
   $("#dialog-cancel").onclick = null;
 }
@@ -187,10 +197,12 @@ function confirmDialog(title, message, onOk) {
 
 function menuDialog(title, options) {
   const rows = options.map((item, index) =>
-    `<button class="tool-btn" data-index="${index}" style="width:100%;text-align:left;margin-bottom:6px">${escapeHtml(item.label)}</button>`
+    `<button class="sheet-row${item.danger ? " danger" : ""}" data-index="${index}">${escapeHtml(item.label)}</button>`
   ).join("");
-  showDialog({ title, bodyHtml: rows, okLabel: "关闭", showCancel: false, onOk: () => null });
-  $$("#dialog-body .tool-btn").forEach((button) => {
+  showDialog({ title, bodyHtml: rows, okLabel: "取消", showCancel: false, onOk: () => null });
+  $("#dialog-mask").classList.add("sheet");
+  $("#dialog-box").classList.add("sheet-box");
+  $$("#dialog-body .sheet-row").forEach((button) => {
     button.onclick = () => {
       const item = options[Number(button.dataset.index)];
       closeDialog();
@@ -284,7 +296,25 @@ function renderTree() {
       actions.className = "row-actions";
       actions.textContent = "⋯";
       row.append(icon, meta, actions);
+      let pressTimer = 0;
+      let longPressed = false;
+      row.addEventListener("pointerdown", () => {
+        longPressed = false;
+        pressTimer = setTimeout(() => {
+          longPressed = true;
+          FX.haptic(14);
+          showRowMenu(node);
+        }, 480);
+      });
+      const cancelPress = () => clearTimeout(pressTimer);
+      row.addEventListener("pointerup", cancelPress);
+      row.addEventListener("pointercancel", cancelPress);
+      row.addEventListener("pointermove", cancelPress);
       row.onclick = (event) => {
+        if (longPressed) {
+          longPressed = false;
+          return;
+        }
         if (event.target === actions) return;
         if (node.dir) {
           Workspace.state.expanded[node.path] = !Workspace.state.expanded[node.path];
@@ -321,12 +351,12 @@ function showRowMenu(node) {
   if (node.dir) {
     options.push({ label: "在此文件夹新建文件", action: () => createFileIn(node.path) });
     options.push({ label: "重命名文件夹", action: () => renameFolder(node.path) });
-    options.push({ label: "删除文件夹", action: () => deleteFolder(node.path) });
+    options.push({ label: "删除文件夹", danger: true, action: () => deleteFolder(node.path) });
   } else {
     options.push({ label: "打开", action: () => openFile(node.path) });
     options.push({ label: "重命名", action: () => renameFile(node.path) });
     options.push({ label: "复制一份", action: () => duplicateFile(node.path) });
-    options.push({ label: "删除", action: () => deleteFile(node.path) });
+    options.push({ label: "删除", danger: true, action: () => deleteFile(node.path) });
   }
   menuDialog(node.name, options);
 }
@@ -1549,7 +1579,14 @@ function bindEvents() {
   $$(".out-tab[data-tab]").forEach((tab) => {
     tab.onclick = () => switchOutTab(tab.dataset.tab);
   });
-  window.addEventListener("resize", () => Editor.refresh && Editor.refresh());
+  window.addEventListener("resize", () => {
+    const wasWide = !document.documentElement.classList.contains("compact");
+    updateCompact();
+    const nowWide = !document.documentElement.classList.contains("compact");
+    if (wasWide !== nowWide && !nowWide) showPage(app.page || "editor");
+    updateNavPill();
+    if (Editor.refresh) Editor.refresh();
+  });
 }
 
 function formatActive() {
@@ -1598,6 +1635,12 @@ function openSettings() {
     <label>主题</label>
     <select id="set-theme">${themes.map(([value, label]) =>
       `<option value="${value}" ${app.settings.theme === value ? "selected" : ""}>${label}</option>`).join("")}</select>
+    <label>界面主题</label>
+    <select id="set-ui">
+      <option value="dark" ${(app.settings.uiTheme || "dark") === "dark" ? "selected" : ""}>暗色（金色）</option>
+      <option value="aurora" ${app.settings.uiTheme === "aurora" ? "selected" : ""}>极光蓝紫（WebCatX 风）</option>
+      <option value="light" ${app.settings.uiTheme === "light" ? "selected" : ""}>浅色</option>
+    </select>
     <label>界面缩放</label>
     <select id="set-scale">${[0.9, 1, 1.1, 1.2, 1.3].map((scale) =>
       `<option value="${scale}" ${Number(app.settings.uiScale || 1) === scale ? "selected" : ""}>${Math.round(scale * 100)}%</option>`).join("")}</select>
@@ -1618,6 +1661,7 @@ function openSettings() {
       app.settings.theme = $("#set-theme").value;
       app.settings.tabSize = parseInt($("#set-tab").value, 10);
       app.settings.uiScale = parseFloat($("#set-scale").value);
+      app.settings.uiTheme = $("#set-ui").value;
       app.settings.workerMode = !!$("#set-worker").checked;
       saveSettings();
       applySettings();
