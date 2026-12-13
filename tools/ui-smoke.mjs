@@ -14,6 +14,11 @@ const dom = new JSDOM(html, {
   pretendToBeVisual: true,
 });
 const { window } = dom;
+for (const css of ["liquid-glass.css", "style.css"]) {
+  const style = window.document.createElement("style");
+  style.textContent = fs.readFileSync(path.join(ROOT, css), "utf8");
+  window.document.head.appendChild(style);
+}
 const logs = [];
 const virtualConsole = dom.window.console;
 const originalError = virtualConsole.error;
@@ -118,6 +123,10 @@ assert($("#boot").classList.contains("hidden"), "启动完成并隐藏启动页"
 assert($("#file-tree").children.length > 0, "文件树有内容");
 assert($("#tab-bar").children.length > 0, "标签栏有标签");
 assert($("#page-editor").classList.contains("active"), "默认进入编辑页");
+const opacityOf = (name) => window.getComputedStyle(window.document.querySelector(`.page[data-page="${name}"]`)).opacity;
+assert(opacityOf("editor") === "1", "编辑页可见");
+assert(opacityOf("files") === "0", "文件页不可见（无堆叠）");
+assert(opacityOf("output") === "0", "输出页不可见（无堆叠）");
 
 $('.nav-btn[data-goto="output"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 assert($("#page-output").classList.contains("active"), "导航切到输出页");

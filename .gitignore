@@ -19,3 +19,7 @@ android/*.apk
 android/build.files
 android/*.idsig
 android/debug.keystore
+
+# 崩溃转储
+core
+core.*

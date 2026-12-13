@@ -1779,6 +1779,10 @@ function openAbout() {
     bodyHtml: `<div>pymini 安卓 IDE <b>v${window.Android && Android.appVersion ? Android.appVersion() : "?"}</b></div>
       <div style="color:var(--muted);font-size:12px;margin-top:8px;line-height:1.7">
       自研 Python 解释器（词法/语法/字节码/虚拟机），运行在 Pyodide（CPython ${app.pyodide ? app.pyodide.version : "?"}）上。<br>
+      页面可见性：${["files", "editor", "output", "more"].map((name) => {
+        const page = document.querySelector('.page[data-page="' + name + '"]');
+        return name + "=" + (page ? getComputedStyle(page).opacity : "?");
+      }).join(" ")}<br>
       视口：${window.innerWidth}×${window.innerHeight}px · 布局：${
         document.documentElement.classList.contains("compact") ? "紧凑" : "三栏"
       } · ${app.settings.layout === "drawers" ? "抽屉" : "分页"}<br>
