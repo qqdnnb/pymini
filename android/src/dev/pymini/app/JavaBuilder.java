@@ -1,16 +1,29 @@
 package dev.pymini.app;
 
 import android.content.Context;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.lang.reflect.Method;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.security.KeyStore;
+import java.security.PrivateKey;
+import java.security.cert.X509Certificate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
-/** 在 App 内用 ECJ 编译 Java（工具链以 dex 形式随 APK 分发）。 */
+/** AIDE-lite：ECJ 编译 Java → d8 生成 dex → 替换模板 → apksig 重签。 */
 public class JavaBuilder {
     private final Context context;
 
@@ -20,73 +33,194 @@ public class JavaBuilder {
 
     private File toolsDir() {
         File dir = new File(context.getFilesDir(), "tools");
-        if (!dir.exists()) {
-            dir.mkdirs();
-        }
+        dir.mkdirs();
         return dir;
     }
 
-    private File ensureAsset(String name) throws Exception {
+    private File asset(String name) throws Exception {
         File target = new File(toolsDir(), name);
-        if (target.exists() && target.length() > 0) {
-            return target;
-        }
+        if (target.exists() && target.length() > 0) return target;
+        target.getParentFile().mkdirs();
         try (InputStream in = context.getAssets().open("tools/" + name);
              FileOutputStream out = new FileOutputStream(target)) {
             byte[] buffer = new byte[65536];
-            int count;
-            while ((count = in.read(buffer)) > 0) {
-                out.write(buffer, 0, count);
-            }
+            int n;
+            while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
         }
         return target;
     }
 
-    private ClassLoader compilerLoader() throws Exception {
-        File ecj = ensureAsset("ecj.dex");
-        return new dalvik.system.DexClassLoader(ecj.getAbsolutePath(),
+    private dalvik.system.DexClassLoader loader(String dexName) throws Exception {
+        File dex = asset(dexName);
+        return new dalvik.system.DexClassLoader(dex.getAbsolutePath(),
                 toolsDir().getAbsolutePath(), null, context.getClassLoader());
     }
 
-    public String compile(String className, String source) {
+    private static String read(File file) throws Exception {
+        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+    }
+
+    private static void write(File file, String text) throws Exception {
+        file.getParentFile().mkdirs();
+        Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public String compileSources(List<String> classNames, List<String> sources) {
         StringBuilder log = new StringBuilder();
         try {
-            File androidJar = ensureAsset("android.jar");
+            File androidJar = asset("android.jar");
             File work = new File(toolsDir(), "work");
             File srcDir = new File(work, "src");
             File outDir = new File(work, "classes");
-            srcDir.mkdirs();
+            deleteTree(outDir);
             outDir.mkdirs();
-            File sourceFile = new File(srcDir, className.replace('.', '/') + ".java");
-            sourceFile.getParentFile().mkdirs();
-            try (FileOutputStream out = new FileOutputStream(sourceFile)) {
-                out.write(source.getBytes(StandardCharsets.UTF_8));
+            for (int i = 0; i < sources.size(); i++) {
+                write(new File(srcDir, classNames.get(i).replace('.', '/') + ".java"), sources.get(i));
             }
-            ClassLoader loader = compilerLoader();
-            Class<?> batch = Class.forName("org.eclipse.jdt.core.compiler.batch.BatchCompiler", true, loader);
-            Method compile = batch.getMethod("compile", String.class, PrintWriter.class,
-                    PrintWriter.class, Class.forName("org.eclipse.jdt.core.compiler.CompilationProgress", true, loader));
-            StringWriter outWriter = new StringWriter();
-            StringWriter errWriter = new StringWriter();
-            String commandLine = "-proc:none -source 8 -target 8 -cp " + androidJar.getAbsolutePath()
-                    + " -d " + outDir.getAbsolutePath() + " " + sourceFile.getAbsolutePath();
-            Object ok = compile.invoke(null, commandLine,
-                    new PrintWriter(outWriter), new PrintWriter(errWriter), null);
-            log.append("command: ").append(commandLine).append("\n");
-            if (outWriter.getBuffer().length() > 0) {
-                log.append(outWriter).append("\n");
+            dalvik.system.DexClassLoader ecj = loader("ecj.dex");
+            Class<?> batch = Class.forName("org.eclipse.jdt.core.compiler.batch.BatchCompiler", true, ecj);
+            Class<?> progress = Class.forName("org.eclipse.jdt.core.compiler.CompilationProgress", true, ecj);
+            Method compile = batch.getMethod("compile", String.class, PrintWriter.class, PrintWriter.class, progress);
+            StringWriter out = new StringWriter();
+            StringWriter err = new StringWriter();
+            StringBuilder cmd = new StringBuilder("-proc:none -source 8 -target 8 -cp ")
+                    .append(androidJar.getAbsolutePath()).append(" -d ").append(outDir.getAbsolutePath());
+            for (int i = 0; i < sources.size(); i++) {
+                cmd.append(" ").append(new File(srcDir, classNames.get(i).replace('.', '/') + ".java").getAbsolutePath());
             }
-            if (errWriter.getBuffer().length() > 0) {
-                log.append(errWriter).append("\n");
-            }
-            log.append("compiled: ").append(Boolean.TRUE.equals(ok)).append("\n");
-            File[] classes = outDir.listFiles();
-            log.append("classes: ").append(classes == null ? 0 : classes.length);
+            Object ok = compile.invoke(null, cmd.toString(), new PrintWriter(out), new PrintWriter(err), null);
+            log.append("ECJ: ").append(Boolean.TRUE.equals(ok) ? "成功" : "失败").append("\n");
+            if (out.getBuffer().length() > 0) log.append(out).append("\n");
+            if (err.getBuffer().length() > 0) log.append(err).append("\n");
+            return log.toString();
         } catch (Throwable err) {
             StringWriter trace = new StringWriter();
             err.printStackTrace(new PrintWriter(trace));
-            log.append("编译失败：").append(trace);
+            return "编译异常：\n" + trace;
+        }
+    }
+
+    /** 编译模板 MainActivity + 用户 user.App，生成可安装 APK。 */
+    public String buildTestApk(String appName, String sourceCode) {
+        StringBuilder log = new StringBuilder();
+        try {
+            File androidJar = asset("android.jar");
+            List<String> names = new ArrayList<>();
+            List<String> sources = new ArrayList<>();
+            names.add("dev.pymini.userapp.MainActivity");
+            sources.add(read(asset("template-src/MainActivity.java")));
+            names.add("user.App");
+            sources.add(sourceCode);
+            String result = compileSources(names, sources);
+            log.append(result);
+            if (!result.contains("ECJ: 成功")) return log.toString();
+
+            File dexDir = new File(toolsDir(), "work/dex");
+            deleteTree(dexDir);
+            dexDir.mkdirs();
+            runD8(new File(toolsDir(), "work/classes"), dexDir, androidJar);
+            File userDex = new File(dexDir, "classes.dex");
+            if (!userDex.exists()) return log.append("d8 未生成 classes.dex\n").toString();
+            log.append("dex: ").append(userDex.length()).append(" bytes\n");
+
+            File unsigned = new File(toolsDir(), "work/app-unsigned.apk");
+            repackTemplate(userDex, unsigned);
+            File signed = new File(toolsDir(), "work/app-signed.apk");
+            signApk(unsigned, signed);
+            log.append("APK: ").append(signed.getAbsolutePath())
+                    .append(" (").append(signed.length()).append(" bytes)\n");
+            log.append("包名固定 dev.pymini.userapp，可直接安装。\n");
+        } catch (Throwable err) {
+            StringWriter trace = new StringWriter();
+            err.printStackTrace(new PrintWriter(trace));
+            log.append("打包失败：\n").append(trace);
         }
         return log.toString();
+    }
+
+    private void runD8(File classesDir, File outDir, File androidJar) throws Exception {
+        dalvik.system.DexClassLoader d8 = loader("d8.dex");
+        Class<?> commandClass = Class.forName("com.android.tools.r8.D8Command", true, d8);
+        Class<?> d8Class = Class.forName("com.android.tools.r8.D8", true, d8);
+        Class<?> modeClass = Class.forName("com.android.tools.r8.OutputMode", true, d8);
+        Object builder = commandClass.getMethod("builder").invoke(null);
+        Class<?> builderClass = builder.getClass();
+        Path[] programs = collectClasses(classesDir);
+        builderClass.getMethod("addProgramFiles", Path[].class).invoke(builder, (Object) programs);
+        builderClass.getMethod("addLibraryFiles", Path[].class)
+                .invoke(builder, (Object) new Path[]{androidJar.toPath()});
+        builderClass.getMethod("setMinApiLevel", int.class).invoke(builder, 23);
+        Object mode = Enum.valueOf((Class) modeClass, "DexIndexed");
+        builderClass.getMethod("setOutput", Path.class, modeClass).invoke(builder, outDir.toPath(), mode);
+        Object command = builderClass.getMethod("build").invoke(builder);
+        d8Class.getMethod("run", commandClass).invoke(null, command);
+    }
+
+    private Path[] collectClasses(File dir) throws Exception {
+        List<Path> list = new ArrayList<>();
+        Files.walk(dir.toPath()).filter(p -> p.toString().endsWith(".class")).forEach(list::add);
+        return list.toArray(new Path[0]);
+    }
+
+    private void repackTemplate(File classesDex, File output) throws Exception {
+        File template = asset("template.apk");
+        try (ZipFile zip = new ZipFile(template);
+             ZipOutputStream out = new ZipOutputStream(new FileOutputStream(output))) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (name.startsWith("META-INF/") || name.equals("classes.dex")) continue;
+                out.putNextEntry(new ZipEntry(name));
+                try (InputStream in = zip.getInputStream(entry)) {
+                    byte[] buffer = new byte[65536];
+                    int n;
+                    while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                }
+                out.closeEntry();
+            }
+            out.putNextEntry(new ZipEntry("classes.dex"));
+            Files.copy(classesDex.toPath(), out);
+            out.closeEntry();
+        }
+    }
+
+    private void signApk(File input, File output) throws Exception {
+        KeyStore store = KeyStore.getInstance("JKS");
+        try (InputStream in = new java.io.FileInputStream(asset("keystore.bin"))) {
+            store.load(in, "android".toCharArray());
+        }
+        PrivateKey key = (PrivateKey) store.getKey("pymini", "android".toCharArray());
+        X509Certificate cert = (X509Certificate) store.getCertificate("pymini");
+        dalvik.system.DexClassLoader apksig = loader("apksig.dex");
+        Class<?> signer = Class.forName("com.android.apksig.ApkSigner", true, apksig);
+        Class<?> configClass = Class.forName("com.android.apksig.ApkSigner$SignerConfig", true, apksig);
+        Class<?> configBuilder = Class.forName("com.android.apksig.ApkSigner$SignerConfig$Builder", true, apksig);
+        Object cb = configBuilder.getConstructor(String.class, PrivateKey.class, List.class)
+                .newInstance("pymini", key, Collections.singletonList(cert));
+        Object config = configBuilder.getMethod("build").invoke(cb);
+        Class<?> builderClass = Class.forName("com.android.apksig.ApkSigner$Builder", true, apksig);
+        Object builder = builderClass.getConstructor(List.class).newInstance(Collections.singletonList(config));
+        builderClass.getMethod("setInputApk", File.class).invoke(builder, input);
+        builderClass.getMethod("setOutputApk", File.class).invoke(builder, output);
+        builderClass.getMethod("setV1SigningEnabled", boolean.class).invoke(builder, true);
+        builderClass.getMethod("setV2SigningEnabled", boolean.class).invoke(builder, true);
+        Object signerInstance = builderClass.getMethod("build").invoke(builder);
+        signerInstance.getClass().getMethod("sign").invoke(signerInstance);
+    }
+
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteTree(child);
+        file.delete();
+    }
+
+    public String compile(String className, String source) {
+        List<String> names = new ArrayList<>();
+        names.add(className);
+        List<String> sources = new ArrayList<>();
+        sources.add(source);
+        return compileSources(names, sources);
     }
 }

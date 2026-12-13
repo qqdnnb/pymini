@@ -315,6 +315,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String buildJavaApk(String appName, String source) {
+            return new JavaBuilder(MainActivity.this).buildTestApk(appName, source);
+        }
+
+        @JavascriptInterface
         public String appVersion() {
             return versionName();
         }

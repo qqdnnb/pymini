@@ -1959,6 +1959,17 @@ function runJavaCompileTest() {
   }, 50);
 }
 
+function runJavaPackTest() {
+  if (!(window.Android && Android.buildJavaApk)) { toast("当前环境不支持打包"); return; }
+  const source = "package user;\n\nimport android.app.Activity;\nimport android.widget.TextView;\n\npublic class App {\n    public static void main(Activity activity) {\n        TextView view = new TextView(activity);\n        view.setTextSize(24);\n        view.setText(\"你好，这是 Java 打包的 App\");\n        activity.setContentView(view);\n    }\n}\n";
+  toast("正在编译并打包…");
+  setTimeout(() => {
+    let result = "";
+    try { result = Android.buildJavaApk("pymini App", source); } catch (err) { result = String(err); }
+    showDialog({ title: "打包测试", bodyHtml: `<pre style="white-space:pre-wrap;font-size:11px;max-height:55vh;overflow:auto">${escapeHtml(result)}</pre>`, okLabel: "好", showCancel: false, onOk: () => null });
+  }, 60);
+}
+
 function runSelfTest() {
   const lines = [];
   lines.push("app.ready = " + app.ready);
@@ -1999,6 +2010,7 @@ function openCommandPalette() {
     ["跳到错误行", jumpToError],
     ["运行自检", runSelfTest],
     ["Java 编译测试", runJavaCompileTest],
+    ["打包测试 APK", runJavaPackTest],
     ["清空控制台", clearConsole],
     ["导出项目 zip", exportProject],
     ["导入项目 zip", importProject],
