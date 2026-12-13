@@ -81,7 +81,8 @@ function applySettings() {
   Editor.cm.setOption("lineWrapping", !!app.settings.wrap);
   document.documentElement.dataset.ui = app.settings.uiTheme || "dark";
   document.documentElement.classList.remove("layout-drawers");
-  document.body.style.zoom = String(app.settings.uiScale || 1);
+  const scale = Number(app.settings.uiScale || 1);
+  document.body.style.zoom = scale === 1 ? "" : String(scale);
   setTimeout(() => Editor.refresh(), 60);
 }
 
@@ -1437,33 +1438,13 @@ function compareVersions(left, right) {
   return 0;
 }
 
-function checkUpdate() {
-  if (!(window.Android && Android.checkUpdate)) {
-    toast("当前环境不支持检查更新");
+function applyUpdateInfo(info) {
+  if (!info || !info.apk) {
+    toast("最新版本信息里没有 APK");
     return;
   }
-  toast("正在检查更新…");
-  try {
-    Android.checkUpdate("qqdnnb/pymini");
-  } catch (err) {
-    toast("检查更新失败：" + err);
-  }
-}
-
-window.pyminiUpdateInfo = function (jsonText) {
-  let info;
-  try {
-    info = JSON.parse(jsonText);
-  } catch (err) {
-    toast("检查更新失败：数据解析错误");
-    return;
-  }
-  if (!info.apk) {
-    toast("最新 Release 里没有 APK");
-    return;
-  }
-  const current = info.current || "0";
-  const latest = info.tag || "";
+  const current = info.current || (window.Android && Android.appVersion ? Android.appVersion() : "0");
+  const latest = info.tag || info.version || "";
   if (compareVersions(latest, current) <= 0) {
     toast("已是最新版本（" + current + "）");
     return;
@@ -1480,12 +1461,37 @@ window.pyminiUpdateInfo = function (jsonText) {
         const urls = (info.mirrors && info.mirrors.length) ? info.mirrors : [info.apk];
         Android.installUpdate(JSON.stringify(urls));
         setStatusRight("开始下载更新…");
-        toast("开始下载更新（优先加速源）");
       } catch (err) {
         toast("下载失败：" + err);
       }
     },
   });
+}
+
+function checkUpdate() {
+  toast("正在检查更新…");
+  const fallback = () => {
+    if (window.Android && Android.checkUpdate) {
+      try { Android.checkUpdate("qqdnnb/pymini"); return; } catch (err) { /* 继续 */ }
+    }
+    toast("检查更新失败：网络不可用");
+  };
+  fetch("https://raw.githubusercontent.com/qqdnnb/pymini/main/dist/latest.json",
+        { cache: "no-store" })
+    .then((response) => {
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.json();
+    })
+    .then((info) => applyUpdateInfo(info))
+    .catch(() => fallback());
+}
+
+window.pyminiUpdateInfo = function (jsonText) {
+  try {
+    applyUpdateInfo(JSON.parse(jsonText));
+  } catch (err) {
+    toast("检查更新失败：数据解析错误");
+  }
 };
 
 window.pyminiUpdateError = function (message) {

@@ -96,6 +96,13 @@ const Editor = {
       },
     });
 
+    const inputField = this.cm.getInputField && this.cm.getInputField();
+    if (inputField) {
+      inputField.setAttribute("autocorrect", "off");
+      inputField.setAttribute("autocapitalize", "off");
+      inputField.setAttribute("spellcheck", "false");
+    }
+
     this.cm.on("change", (cm, change) => {
       if (this.silent) return;
       this.animateInput(cm, change);
