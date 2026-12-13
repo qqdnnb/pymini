@@ -232,6 +232,20 @@ function uniquePath(path) {
   return candidate;
 }
 
+function fileKind(path) {
+  const name = String(path || "").toLowerCase();
+  if (name.endsWith(".py")) return { cls: "py", label: "PY" };
+  if (name.endsWith(".html") || name.endsWith(".htm")) return { cls: "html", label: "HTML" };
+  if (name.endsWith(".css")) return { cls: "css", label: "CSS" };
+  if (name.endsWith(".js")) return { cls: "js", label: "JS" };
+  if (name.endsWith(".json")) return { cls: "json", label: "JSON" };
+  if (name.endsWith(".md")) return { cls: "md", label: "MD" };
+  if (name.endsWith(".txt")) return { cls: "txt", label: "TXT" };
+  if (/\.(png|jpg|jpeg|gif|webp|svg)$/.test(name)) return { cls: "image", label: "IMG" };
+  if (name.endsWith(".zip")) return { cls: "zip", label: "ZIP" };
+  return { cls: "other", label: "TXT" };
+}
+
 function renderTree() {
   const host = $("#file-tree");
   host.innerHTML = "";
@@ -243,18 +257,33 @@ function renderTree() {
         + (node.dir && Workspace.state.expanded[node.path] ? " open" : "")
         + (node.path === Workspace.state.active ? " active" : "");
       row.style.paddingLeft = 8 + depth * 14 + "px";
-      const glyph = document.createElement("span");
-      glyph.className = "glyph";
-      glyph.textContent = node.dir
-        ? (Workspace.state.expanded[node.path] ? "▾" : "▸")
-        : "·";
+      const icon = document.createElement("span");
+      if (node.dir) {
+        icon.className = "file-icon folder";
+        icon.innerHTML = '<svg class="icon"><use href="#i-folder"/></svg>';
+      } else {
+        const kind = fileKind(node.path);
+        icon.className = "file-icon " + kind.cls;
+        icon.textContent = kind.label;
+      }
+      const meta = document.createElement("span");
+      meta.className = "file-meta";
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = node.name;
+      const subtitle = document.createElement("small");
+      if (node.dir) {
+        const count = node.children ? node.children.length : 0;
+        subtitle.textContent = "文件夹 · " + count + " 项";
+      } else {
+        const text = Workspace.state.files[node.path] || "";
+        subtitle.textContent = formatSize(text.length) + " · " + fileKind(node.path).label;
+      }
+      meta.append(name, subtitle);
       const actions = document.createElement("span");
       actions.className = "row-actions";
       actions.textContent = "⋯";
-      row.append(glyph, name, actions);
+      row.append(icon, meta, actions);
       row.onclick = (event) => {
         if (event.target === actions) return;
         if (node.dir) {
@@ -275,6 +304,11 @@ function renderTree() {
       }
     }
   };
+  const pathChip = $("#current-path");
+  if (pathChip) {
+    const folder = currentFolder();
+    pathChip.textContent = folder ? "/" + folder : "工作区";
+  }
   walk(Workspace.tree(""), 0);
   if (!host.children.length) {
     host.innerHTML = '<div class="tree-row"><span class="name">（空，点 ＋ 新建）</span></div>';
@@ -410,6 +444,8 @@ function openFile(path) {
 function loadActiveFile() {
   const active = Workspace.state.active;
   $("#status-file").textContent = active || "—";
+  const title = $("#top-title");
+  if (title) title.textContent = active ? active.split("/").pop() : "pymini";
   if (!active) {
     Editor.setText("");
     return;
@@ -1444,7 +1480,16 @@ function bindEvents() {
   };
   const newButton = $("#btn-new");
   if (newButton) newButton.onclick = () => createFileIn(currentFolder());
-  $("#btn-newfile").onclick = () => createFileIn(currentFolder());
+  $("#btn-newfile").onclick = () => {
+    menuDialog("新建", [
+      { label: "Python 文件", action: () => createFileIn(currentFolder()) },
+      { label: "文件夹", action: () => promptDialog("新建文件夹", "newfolder", (name) => {
+          Workspace.createFolder(uniquePath(currentFolder() ? `${currentFolder()}/${name}` : name));
+          Workspace.save();
+          renderTree();
+        }) },
+    ]);
+  };
   $("#btn-newfolder").onclick = () => {
     promptDialog("新建文件夹", "newfolder", (name) => {
       const folder = currentFolder();
@@ -1483,12 +1528,19 @@ function bindEvents() {
     ]);
   };
   $("#btn-import").onclick = importFile;
-  $("#btn-export").onclick = exportActive;
+  $("#btn-export").onclick = exportProject;
   $("#btn-clear").onclick = clearConsole;
   $("#btn-copy-out").onclick = () => {
     const out = $("#console-out").textContent + "\n" + $("#console-err").textContent;
     copyText(out.trim());
   };
+  $$("#symbol-bar button").forEach((button) => {
+    button.onclick = () => {
+      Editor.cm.replaceSelection(button.dataset.sym);
+      Editor.focus();
+      FX.haptic(4);
+    };
+  });
   $("#boot-retry").onclick = () => {
     $("#boot-error").textContent = "";
     $("#boot-retry").style.display = "none";

@@ -45,7 +45,10 @@
   <button id="btn-menu" class="icon-btn" aria-label="更多功能">
     <svg class="icon"><use href="#i-menu"/></svg>
   </button>
-  <div class="brand">pymini<small id="runtime-badge">加载中</small></div>
+  <div class="brand">
+    <small id="runtime-badge">加载中</small>
+    <span id="top-title">pymini</span>
+  </div>
   <div class="top-actions">
     <button id="btn-run" class="run-fab" aria-label="运行">
       <svg class="icon"><use href="#i-play"/></svg>
@@ -66,29 +69,30 @@
 
   <!-- 文件页 -->
   <section id="page-files" class="page glass" data-page="files">
-    <div class="page-head">
-      <h2>文件</h2>
-      <div class="page-actions">
-        <button id="btn-newfile" class="mini-btn" aria-label="新建文件">
-          <svg class="icon"><use href="#i-plus"/></svg>
-        </button>
-        <button id="btn-newfolder" class="mini-btn" aria-label="新建文件夹">
-          <svg class="icon"><use href="#i-folder"/></svg>
-        </button>
-        <button id="btn-refresh" class="mini-btn" aria-label="刷新">
-          <svg class="icon"><use href="#i-refresh"/></svg>
-        </button>
-      </div>
+    <div class="path-row">
+      <span id="current-path" class="path-chip glass-soft">/</span>
+      <button id="btn-newfolder" class="mini-btn" aria-label="新建文件夹">
+        <svg class="icon"><use href="#i-folder"/></svg>
+      </button>
+      <button id="btn-refresh" class="mini-btn" aria-label="刷新">
+        <svg class="icon"><use href="#i-refresh"/></svg>
+      </button>
+    </div>
+    <div class="quick-actions">
+      <button id="btn-newfile" class="quick-action">
+        <span class="qa-icon qa-yellow"><svg class="icon"><use href="#i-plus"/></svg></span>
+        <span class="qa-label">新建</span>
+      </button>
+      <button id="btn-import" class="quick-action">
+        <span class="qa-icon qa-blue"><svg class="icon"><use href="#i-upload"/></svg></span>
+        <span class="qa-label">导入</span>
+      </button>
+      <button id="btn-export" class="quick-action">
+        <span class="qa-icon qa-orange"><svg class="icon"><use href="#i-package"/></svg></span>
+        <span class="qa-label">打包</span>
+      </button>
     </div>
     <div id="file-tree" class="file-tree" role="tree" aria-label="文件树"></div>
-    <div class="page-foot">
-      <button id="btn-import" class="foot-btn">
-        <svg class="icon"><use href="#i-upload"/></svg> 导入
-      </button>
-      <button id="btn-export" class="foot-btn">
-        <svg class="icon"><use href="#i-download"/></svg> 导出
-      </button>
-    </div>
   </section>
 
   <!-- 编辑页 -->
@@ -99,6 +103,19 @@
       <div id="fx-layer" class="fx-layer"></div>
       <div id="cursor-layer" class="cursor-layer"></div>
       <div id="sig-pop" class="sig-pop" hidden></div>
+    </div>
+    <div id="symbol-bar" class="symbol-bar glass-soft" aria-label="快捷符号">
+      <button data-sym="→">→</button><button data-sym="&lt;">&lt;</button>
+      <button data-sym="&gt;">&gt;</button><button data-sym="=">=</button>
+      <button data-sym="&quot;">&quot;</button><button data-sym="'">'</button>
+      <button data-sym=":">:</button><button data-sym=";">;</button>
+      <button data-sym=".">.</button><button data-sym="$">$</button>
+      <button data-sym="{">{</button><button data-sym="}">}</button>
+      <button data-sym="(">(</button><button data-sym=")">)</button>
+      <button data-sym="[">[</button><button data-sym="]">]</button>
+      <button data-sym="*">*</button><button data-sym="#">#</button>
+      <button data-sym="_">_</button><button data-sym="\">\</button>
+      <button data-sym="|">|</button><button data-sym="&amp;">&amp;</button>
     </div>
     <div id="error-bar" class="error-bar" hidden></div>
   </section>
