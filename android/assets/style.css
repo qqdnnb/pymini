@@ -1108,3 +1108,23 @@ body { padding: 0; gap: 0; }
 .path-row { padding: 4px 16px 2px; }
 .quick-actions { padding: 8px 10px 16px; }
 .file-tree { padding: 2px 14px 20px; }
+
+
+/* 补全提示框：保证在编辑器之上、可滚动 */
+.CodeMirror-hints {
+  z-index: 9999 !important;
+  max-height: 46vh !important;
+  overflow-y: auto !important;
+  font-size: 13px !important;
+  background: #2c2c2e !important;
+  border: 1px solid rgba(255,255,255,0.14) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 18px 40px rgba(0,0,0,0.5) !important;
+}
+.symbol-special {
+  background: var(--accent-grad) !important;
+  color: #fff !important;
+  border: none !important;
+  font-weight: 700;
+  padding: 0 12px !important;
+}

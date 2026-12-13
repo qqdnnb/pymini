@@ -1689,7 +1689,15 @@ function bindEvents() {
     const out = $("#console-out").textContent + "\n" + $("#console-err").textContent;
     copyText(out.trim());
   };
-  $$("#symbol-bar button").forEach((button) => {
+  const completeButton = $("#btn-complete");
+  if (completeButton) {
+    completeButton.onclick = () => {
+      Editor.cm.showHint({ hint: CodeMirror.hint.python, completeSingle: false });
+      Editor.focus();
+      FX.haptic(6);
+    };
+  }
+  $$("#symbol-bar button[data-sym]").forEach((button) => {
     button.onclick = () => {
       Editor.cm.replaceSelection(button.dataset.sym);
       Editor.focus();

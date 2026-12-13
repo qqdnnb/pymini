@@ -119,8 +119,23 @@ const Editor = {
     this.cm.on("inputRead", (cm, change) => {
       const typed = change.text[0];
       if (typed === ".") {
-        setTimeout(() => cm.showHint({ hint: CodeMirror.hint.python }), 90);
+        clearTimeout(this.hintTimer);
+        this.hintTimer = setTimeout(() => {
+          if (!cm.state.completionActive) cm.showHint({ hint: CodeMirror.hint.python, completeSingle: false });
+        }, 80);
+        return;
       }
+      if (!/[A-Za-z_\u4e00-\u9fff]/.test(typed) || change.origin === "paste") return;
+      clearTimeout(this.hintTimer);
+      this.hintTimer = setTimeout(() => {
+        if (cm.state.completionActive) return;
+        const cursor = cm.getCursor();
+        const line = cm.getRange({ line: cursor.line, ch: 0 }, cursor);
+        const word = /[A-Za-z_][A-Za-z0-9_]*$/.exec(line);
+        if (word && word[0].length >= 2) {
+          cm.showHint({ hint: CodeMirror.hint.python, completeSingle: false });
+        }
+      }, 150);
     });
 
     this.cm.on("mousedown", (cm, event) => {
