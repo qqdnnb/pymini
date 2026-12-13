@@ -1,0 +1,12 @@
+{
+  "version": "0.19.0",
+  "tag": "v0.19.0-android",
+  "notes": "内置 ECJ Java 编译器（编译测试）",
+  "apk": "https://github.com/qqdnnb/pymini/releases/download/v0.19.0-android/pymini-android.apk",
+  "mirrors": [
+    "https://github.com/qqdnnb/pymini/releases/download/v0.19.0-android/pymini-android.apk",
+    "https://ghproxy.net/https://github.com/qqdnnb/pymini/releases/download/v0.19.0-android/pymini-android.apk",
+    "https://raw.githubusercontent.com/qqdnnb/pymini/apk-dist/pymini-android.apk"
+  ],
+  "sha256": "e5c8a83eee3cb7578a1ab5746044258fad24df67cc6a1492c6f82aa772e775bb"
+}
