@@ -145,9 +145,12 @@ APK 用仓库内固定的 `android/pymini-release.keystore`（口令 `android`�
 
 ![界面示意图](docs/screenshots/overview.svg)
 
+![抽屉布局示意图](docs/screenshots/drawers.svg)
+
 > 示意图（非真机截图）；真机截图可用 `tools/screenshot.sh` 一键抓取。
 >
 > 0.16 起手机端改为「一屏一页」：文件 / 编辑 / 输出 / 更多 + 底部玻璃导航；桌面仍是三栏。
+> 设置里还能切到「编辑器常驻 + 左右抽屉」（CodeForge 式），支持边缘滑动打开/关闭。
 > 材质换成液态玻璃（模糊、增饱和、镜面高光、极光背景、细噪点），并补齐页面切换、导航胶囊、
 > 分段控件、列表与弹层的弹簧动效（尊重 reduced-motion）。
 

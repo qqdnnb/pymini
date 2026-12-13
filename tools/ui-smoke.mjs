@@ -85,7 +85,7 @@ const expose = {
   "js/workspace.js": "globalThis.Workspace = Workspace; globalThis.SEED_FILES = typeof SEED_FILES !== 'undefined' ? SEED_FILES : undefined;",
   "js/effects.js": "globalThis.FX = FX;",
   "js/editor.js": "globalThis.Editor = Editor; globalThis.SNIPPETS = SNIPPETS;",
-  "js/app.js": "",
+  "js/app.js": "globalThis.__app = app; globalThis.__showPage = showPage;",
 };
 for (const name of ["js/workspace.js", "js/effects.js", "js/editor.js", "js/app.js"]) {
   const code = fs.readFileSync(path.join(ROOT, name), "utf8") + "\n" + expose[name];
@@ -153,6 +153,17 @@ assert(!$("#scrim").hidden, "抽屉：遮罩出现");
 $("#scrim").dispatchEvent(new window.Event("click", { bubbles: true }));
 assert(!$("#page-files").classList.contains("active"), "点击遮罩关闭抽屉");
 assert($("#page-editor").classList.contains("active"), "关闭后回到编辑器");
+
+function swipe(fromX, toX) {
+  const down = new window.MouseEvent("pointerdown", { clientX: fromX, clientY: 400, bubbles: true });
+  const up = new window.MouseEvent("pointerup", { clientX: toX, clientY: 402, bubbles: true });
+  window.document.body.dispatchEvent(down);
+  window.document.body.dispatchEvent(up);
+}
+swipe(5, 130);
+assert($("#page-files").classList.contains("active"), "左缘右滑打开文件抽屉");
+swipe(260, 120);
+assert(!$("#page-files").classList.contains("active"), "抽屉上左滑关闭");
 
 if (errors.length) {
   console.log("\nERRORS:");

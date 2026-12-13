@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560"
+     font-family="ui-monospace, Menlo, Consolas, monospace">
+  <defs>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7aa8ff"/><stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <radialGradient id="b1" cx="10%" cy="10%" r="70%">
+      <stop offset="0" stop-color="#5f8bff" stop-opacity="0.45"/><stop offset="1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="b2" cx="90%" cy="80%" r="70%">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity="0.4"/><stop offset="1" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="900" height="560" fill="#0a0c11"/>
+  <rect width="900" height="560" fill="url(#b1)"/>
+  <rect width="900" height="560" fill="url(#b2)"/>
+
+  <!-- 编辑器（常驻） -->
+  <rect x="10" y="10" width="880" height="58" rx="22" fill="#ffffff" opacity="0.07" stroke="#ffffff" stroke-opacity="0.16"/>
+  <text x="34" y="46" font-size="17" font-weight="800" fill="url(#g2)">main.py</text>
+  <text x="34" y="58" font-size="9" fill="#8b93a7">CPython 3.12</text>
+  <circle cx="742" cy="39" r="23" fill="url(#g2)"/>
+  <path d="M736 30l13 9-13 9z" fill="#101318"/>
+  <rect x="10" y="80" width="560" height="386" rx="22" fill="#ffffff" opacity="0.05" stroke="#ffffff" stroke-opacity="0.14"/>
+  <rect x="26" y="96" width="100" height="32" rx="10" fill="#ffffff" opacity="0.1"/>
+  <text x="40" y="117" font-size="12" fill="#eef1f7">main.py</text>
+  <g font-size="12.5">
+    <text x="34" y="160" fill="#5b6275">1</text><text x="62" y="160" fill="#ff9e64">def</text><text x="92" y="160" fill="#f7d354"> main</text><text x="130" y="160" fill="#eef1f7">():</text>
+    <text x="34" y="184" fill="#5b6275">2</text><text x="78" y="184" fill="#7dcfff">print</text><text x="118" y="184" fill="#eef1f7">(</text><text x="126" y="184" fill="#61d095">"hello"</text><text x="176" y="184" fill="#eef1f7">)</text>
+    <text x="34" y="208" fill="#5b6275">3</text>
+    <text x="34" y="232" fill="#5b6275">4</text><text x="62" y="232" fill="#ff9e64">main</text><text x="98" y="232" fill="#eef1f7">()</text>
+  </g>
+  <rect x="62" y="220" width="2" height="17" fill="#f7d354"/>
+
+  <!-- 左侧抽屉（文件） -->
+  <rect x="0" y="10" width="300" height="540" rx="0" fill="#0c0f16" opacity="0.92"/>
+  <rect x="0" y="10" width="300" height="540" rx="0" fill="none" stroke="#ffffff" stroke-opacity="0.2"/>
+  <rect x="16" y="26" width="268" height="34" rx="14" fill="#ffffff" opacity="0.08"/>
+  <text x="28" y="48" font-size="11" fill="#8b93a7">/工作区</text>
+  <g font-size="12">
+    <rect x="16" y="76" width="268" height="56" rx="16" fill="#ffffff" opacity="0.05"/>
+    <rect x="24" y="84" width="40" height="40" rx="12" fill="#ffd66b"/>
+    <text x="76" y="100" fill="#eef1f7">main.py</text><text x="76" y="118" fill="#8b93a7" font-size="10">1.2 KB · PY</text>
+    <rect x="16" y="140" width="268" height="56" rx="16" fill="#ffffff" opacity="0.05"/>
+    <rect x="24" y="148" width="40" height="40" rx="12" fill="#ffd66b"/>
+    <text x="76" y="164" fill="#eef1f7">examples</text><text x="76" y="182" fill="#8b93a7" font-size="10">文件夹 · 5 项</text>
+    <rect x="16" y="204" width="268" height="56" rx="16" fill="#ffffff" opacity="0.05"/>
+    <rect x="24" y="212" width="40" height="40" rx="12" fill="#8fb8ff"/>
+    <text x="76" y="228" fill="#eef1f7">page.html</text><text x="76" y="246" fill="#8b93a7" font-size="10">6.1 KB · HTML</text>
+  </g>
+  <text x="24" y="530" font-size="9" fill="#4b5266">左缘右滑打开 · 右缘左滑打开输出</text>
+
+  <!-- 遮罩提示 -->
+  <rect x="300" y="10" width="600" height="540" fill="#000" opacity="0.18"/>
+  <text x="470" y="556" font-size="9" fill="#4b5266">抽屉布局 · 示意图（非真机截图）</text>
+</svg>

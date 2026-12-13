@@ -1541,6 +1541,8 @@ async function boot() {
 }
 
 function bindEvents() {
+  if (app.eventsBound) return;
+  app.eventsBound = true;
   $("#btn-run").onclick = runCurrent;
   $("#btn-stop").onclick = stopRun;
   const saveButton = $("#btn-save");
@@ -1620,6 +1622,30 @@ function bindEvents() {
   $$(".out-tab[data-tab]").forEach((tab) => {
     tab.onclick = () => switchOutTab(tab.dataset.tab);
   });
+  let swipeStart = null;
+  document.addEventListener("pointerdown", (event) => {
+    if (!drawersMode()) return;
+    swipeStart = { x: event.clientX, y: event.clientY };
+  }, { passive: true });
+  document.addEventListener("pointerup", (event) => {
+    if (!swipeStart || !drawersMode()) { swipeStart = null; return; }
+    const dx = event.clientX - swipeStart.x;
+    const dy = event.clientY - swipeStart.y;
+    const startX = swipeStart.x;
+    swipeStart = null;
+    if (Math.abs(dy) > 80) return;
+    const width = window.innerWidth;
+    if (startX < 26 && dx > 70) {
+      showPage("files");
+    } else if (startX > width - 26 && dx < -70) {
+      showPage("output");
+    } else if ($("#page-files").classList.contains("active") && dx < -70) {
+      closeDrawers();
+    } else if ($("#page-output").classList.contains("active") && dx > 70) {
+      closeDrawers();
+    }
+  }, { passive: true });
+
   window.addEventListener("resize", () => {
     const wasWide = !document.documentElement.classList.contains("compact");
     updateCompact();
