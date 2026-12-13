@@ -47,9 +47,6 @@
   </button>
   <div class="brand">pymini<small id="runtime-badge">加载中</small></div>
   <div class="top-actions">
-    <button id="btn-save" class="icon-btn" aria-label="保存">
-      <svg class="icon"><use href="#i-save"/></svg>
-    </button>
     <button id="btn-run" class="run-fab" aria-label="运行">
       <svg class="icon"><use href="#i-play"/></svg>
       <span class="run-spin"></span>
@@ -157,6 +154,11 @@
       </div>
     </div>
     <div id="more-list" class="more-list">
+      <button id="opt-save" class="more-row">
+        <svg class="icon"><use href="#i-save"/></svg>
+        <span class="more-text"><b>保存到本机</b><small>把当前文件导出为文件</small></span>
+        <svg class="icon more-chevron"><use href="#i-chevron"/></svg>
+      </button>
       <button id="opt-update" class="more-row">
         <svg class="icon"><use href="#i-cloud"/></svg>
         <span class="more-text"><b>检查更新</b><small>从 raw 加速源下载并安装新版本</small></span>

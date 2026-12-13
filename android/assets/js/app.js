@@ -105,7 +105,17 @@ function showPage(name) {
     app.page = page.classList.contains("active") ? "more" : "editor";
     return;
   }
-  $$(".page").forEach((item) => item.classList.toggle("active", item === page));
+  const order = ["files", "editor", "output", "more"];
+  const previous = order.indexOf(app.page || "editor");
+  const next = order.indexOf(name);
+  $$(".page").forEach((item) => {
+    item.classList.remove("slide-left", "slide-right");
+    item.classList.toggle("active", item === page);
+  });
+  if (previous !== next && next >= 0) {
+    page.classList.add(next > previous ? "slide-right" : "slide-left");
+    setTimeout(() => page.classList.remove("slide-left", "slide-right"), 380);
+  }
   $$(".nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.goto === name));
   app.page = name;
   requestAnimationFrame(() => {
@@ -769,6 +779,12 @@ async function runInWorker() {
       $("#btn-run").classList.remove("running");
       $("#run-progress").classList.remove("active");
       refreshProblems();
+      const consoleOut = $("#console-out");
+      if (consoleOut) {
+        consoleOut.classList.remove("flash");
+        void consoleOut.offsetWidth;
+        consoleOut.classList.add("flash");
+      }
       resolve(true);
     };
     const onMessage = (event) => {
@@ -1421,7 +1437,8 @@ async function boot() {
 function bindEvents() {
   $("#btn-run").onclick = runCurrent;
   $("#btn-stop").onclick = stopRun;
-  $("#btn-save").onclick = () => {
+  const saveButton = $("#btn-save");
+  if (saveButton) saveButton.onclick = () => {
     Workspace.save();
     toast("已保存到本机");
   };
@@ -1454,6 +1471,7 @@ function bindEvents() {
   $("#opt-diagnostics").onclick = exportDiagnostics;
   $("#opt-settings").onclick = openSettings;
   $("#opt-about").onclick = openAbout;
+  $("#opt-save").onclick = () => exportActive();
   $("#opt-tools").onclick = () => {
     menuDialog("编辑工具", [
       { label: "多光标：Alt+点击添加", action: () => toast("按住 Alt 点击可加光标，Esc 清除") },

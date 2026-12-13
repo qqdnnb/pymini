@@ -3,6 +3,7 @@
 # 用法： ./tools/ci.sh            （默认跳过 APK 构建）
 #        BUILD_APK=1 ./tools/ci.sh（有 Android SDK 时顺便打包并验签）
 #        BENCH=1 ./tools/ci.sh    （额外跑基准）
+#        UI_SMOKE=1 ./tools/ci.sh（额外跑 jsdom 界面冒烟）
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -39,6 +40,16 @@ for file in tests/corpus/*.py; do
   fi
 done
 [ "$fail" = 0 ] && echo "语料全部一致"
+
+step "4.5/6 UI 冒烟（UI_SMOKE=1 时执行）"
+if [ "${UI_SMOKE:-0}" = "1" ] && command -v npm >/dev/null; then
+  if ! node -e "require('jsdom')" 2>/dev/null; then
+    ( cd tools && npm init -y >/dev/null 2>&1 && npm i jsdom@24 --silent >/dev/null 2>&1 )
+  fi
+  NODE_PATH="$PWD/tools/node_modules" node tools/ui-smoke.mjs android/assets
+else
+  echo "跳过（UI_SMOKE=1 开启，需要 node + jsdom）"
+fi
 
 step "5/6 基准（BENCH=1 时执行）"
 if [ "${BENCH:-0}" = "1" ]; then
