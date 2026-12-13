@@ -56,7 +56,15 @@ pymini -c "print(1 + 2)"
 
 ## 安卓 App（APK）
 
-下载安装包：<https://github.com/qqdnnb/pymini/releases/latest>
+**快速下载（推荐，国内直连通常可用）**：
+<https://raw.githubusercontent.com/qqdnnb/pymini/apk-dist/pymini-android.apk>
+
+GitHub 页面（国内可能打不开）：
+<https://github.com/qqdnnb/pymini/releases/latest>
+
+> 网络说明：国内直连 `github.com` 经常超时（实测），而 `raw.githubusercontent.com` 一般可用、
+> `ghproxy.net` 很慢。App 内「检查更新」已按 raw → ghproxy → GitHub 的顺序自动换源，
+> 并在状态栏显示下载进度。
 
 App 是一个离线的移动 IDE：
 

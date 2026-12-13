@@ -1287,8 +1287,10 @@ window.pyminiUpdateInfo = function (jsonText) {
     okLabel: "下载并安装",
     onOk: () => {
       try {
-        Android.installUpdate(info.apk);
-        toast("开始下载更新…");
+        const urls = (info.mirrors && info.mirrors.length) ? info.mirrors : [info.apk];
+        Android.installUpdate(JSON.stringify(urls));
+        setStatusRight("开始下载更新…");
+        toast("开始下载更新（优先加速源）");
       } catch (err) {
         toast("下载失败：" + err);
       }
@@ -1298,6 +1300,10 @@ window.pyminiUpdateInfo = function (jsonText) {
 
 window.pyminiUpdateError = function (message) {
   toast("检查更新失败：" + message);
+};
+
+window.pyminiUpdateProgress = function (text) {
+  setStatusRight("下载更新 " + text);
 };
 
 window.pyminiUpdateInstallResult = function (code) {

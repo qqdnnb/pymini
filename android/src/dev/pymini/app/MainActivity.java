@@ -348,6 +348,13 @@ public class MainActivity extends Activity {
                         }
                     }
                     result.put("apk", apkUrl);
+                    JSONArray mirrors = new JSONArray();
+                    mirrors.put("https://raw.githubusercontent.com/qqdnnb/pymini/apk-dist/pymini-android.apk");
+                    if (!apkUrl.isEmpty()) {
+                        mirrors.put("https://ghproxy.net/" + apkUrl);
+                        mirrors.put(apkUrl);
+                    }
+                    result.put("mirrors", mirrors);
                     callJsRaw("window.pyminiUpdateInfo(" + JSONObject.quote(result.toString()) + ")");
                 } catch (Exception err) {
                     callJsRaw("window.pyminiUpdateError(" + JSONObject.quote(String.valueOf(err)) + ")");
@@ -356,28 +363,71 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void installUpdate(String apkUrl) {
+        public void installUpdate(String urlsJson) {
             new Thread(() -> {
+                File target = new File(getCacheDir(), "pymini-update.apk");
                 try {
-                    File target = new File(getCacheDir(), "pymini-update.apk");
-                    URL url = new URL(apkUrl);
-                    HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-                    connection.setConnectTimeout(20000);
-                    connection.setReadTimeout(60000);
-                    connection.setRequestProperty("User-Agent", "pymini-android");
-                    try (java.io.InputStream input = new BufferedInputStream(connection.getInputStream());
-                         FileOutputStream output = new FileOutputStream(target)) {
-                        byte[] chunk = new byte[16384];
-                        int count;
-                        while ((count = input.read(chunk)) > 0) {
-                            output.write(chunk, 0, count);
+                    JSONArray urls;
+                    try {
+                        urls = new JSONArray(urlsJson);
+                    } catch (Exception err) {
+                        urls = new JSONArray();
+                        urls.put(urlsJson);
+                    }
+                    Exception lastError = null;
+                    boolean downloaded = false;
+                    for (int index = 0; index < urls.length() && !downloaded; index += 1) {
+                        String candidate = urls.optString(index);
+                        if (candidate == null || candidate.isEmpty()) {
+                            continue;
                         }
+                        try {
+                            downloadTo(candidate, target);
+                            downloaded = true;
+                        } catch (Exception err) {
+                            lastError = err;
+                            callJsRaw("window.pyminiUpdateProgress(" + JSONObject.quote(
+                                    "源 " + (index + 1) + " 失败，换下一个") + ")");
+                        }
+                    }
+                    if (!downloaded) {
+                        throw lastError != null ? lastError : new Exception("没有可用的下载源");
                     }
                     installPackage(target);
                 } catch (Exception err) {
                     callJsRaw("window.pyminiUpdateInstallResult(" + JSONObject.quote(String.valueOf(err)) + ")");
                 }
             }).start();
+        }
+
+        private void downloadTo(String source, File target) throws Exception {
+            URL url = new URL(source);
+            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(30000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("User-Agent", "pymini-android");
+            int total = connection.getContentLength();
+            try (java.io.InputStream input = new BufferedInputStream(connection.getInputStream());
+                 FileOutputStream output = new FileOutputStream(target)) {
+                byte[] chunk = new byte[32768];
+                int count;
+                long written = 0;
+                int lastPercent = -10;
+                while ((count = input.read(chunk)) > 0) {
+                    output.write(chunk, 0, count);
+                    written += count;
+                    if (total > 0) {
+                        int percent = (int) (written * 100 / total);
+                        if (percent >= lastPercent + 5) {
+                            lastPercent = percent;
+                            callJsRaw("window.pyminiUpdateProgress(" + JSONObject.quote(
+                                    percent + "%") + ")");
+                        }
+                    }
+                }
+                callJsRaw("window.pyminiUpdateProgress(" + JSONObject.quote("100%") + ")");
+            }
         }
 
         @JavascriptInterface
