@@ -181,7 +181,8 @@ function setWidth(width) {
 setWidth(980);
 assert(window.document.documentElement.classList.contains("compact"), "980px 仍为紧凑单页");
 setWidth(1400);
-assert(!window.document.documentElement.classList.contains("compact"), "1400px 才进三栏");
+assert(window.document.documentElement.classList.contains("compact"), "默认 1400px 也不进三栏");
+setWidth(400);
 setWidth(400);
 assert(window.document.documentElement.classList.contains("compact"), "400px 回到紧凑单页");
 
@@ -191,6 +192,18 @@ window.document.body.focus();
 $("#code").dispatchEvent(new window.Event("focusout", { bubbles: true }));
 await new Promise((resolve) => setTimeout(resolve, 260));
 assert(!window.document.documentElement.classList.contains("keyboard-open"), "失焦后恢复底部导航");
+
+setWidth(1400);
+$('.nav-btn[data-goto="more"]').dispatchEvent(new window.Event("click", { bubbles: true }));
+$("#opt-settings").dispatchEvent(new window.Event("click", { bubbles: true }));
+assert(!!$("#set-three-pane"), "设置里有平板三栏开关");
+$("#set-three-pane").checked = true;
+$("#dialog-ok").dispatchEvent(new window.Event("click", { bubbles: true }));
+assert(!window.document.documentElement.classList.contains("compact"), "手动开启后 1400px 才三栏");
+$("#opt-settings").dispatchEvent(new window.Event("click", { bubbles: true }));
+$("#set-three-pane").checked = false;
+$("#dialog-ok").dispatchEvent(new window.Event("click", { bubbles: true }));
+assert(window.document.documentElement.classList.contains("compact"), "关闭后回到紧凑布局");
 
 if (errors.length) {
   console.log("\nERRORS:");

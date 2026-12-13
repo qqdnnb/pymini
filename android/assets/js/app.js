@@ -11,7 +11,7 @@ const app = {
   problems: [],
   settings: { fontSize: 13.5, theme: "dracula", tabSize: 4, wrap: true,
               uiScale: 1, outCollapsed: false, workerMode: false,
-              uiTheme: "dark", layout: "pages" },
+              uiTheme: "dark", layout: "pages", threePane: false },
   pyminiFiles: {},
   runnerText: "",
   worker: null,
@@ -86,7 +86,8 @@ function applySettings() {
 }
 
 function updateCompact() {
-  const compact = window.innerWidth < 1100;
+  const threePane = !!app.settings.threePane;
+  const compact = !(threePane && window.innerWidth >= 1100);
   document.documentElement.classList.toggle("compact", compact);
   return compact;
 }
@@ -1732,6 +1733,11 @@ function openSettings() {
     <label>主题</label>
     <select id="set-theme">${themes.map(([value, label]) =>
       `<option value="${value}" ${app.settings.theme === value ? "selected" : ""}>${label}</option>`).join("")}</select>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:12px">
+      <input type="checkbox" id="set-three-pane" style="width:auto"
+             ${app.settings.threePane ? "checked" : ""}>
+      平板/桌面三栏（需 ≥1100px，默认关闭）
+    </label>
     <label>手机布局</label>
     <select id="set-layout">
       <option value="pages" ${(app.settings.layout || "pages") === "pages" ? "selected" : ""}>一屏一页（默认）</option>
@@ -1765,6 +1771,13 @@ function openSettings() {
       app.settings.uiScale = parseFloat($("#set-scale").value);
       app.settings.uiTheme = $("#set-ui").value;
       app.settings.layout = $("#set-layout").value;
+      app.settings.threePane = !!$("#set-three-pane").checked;
+      updateCompact();
+      if (!window.document.documentElement.classList.contains("compact")) {
+        $$(".page").forEach((item) => item.classList.remove("slide-left", "slide-right"));
+      } else {
+        showPage(app.page || "editor");
+      }
       app.settings.workerMode = !!$("#set-worker").checked;
       saveSettings();
       applySettings();
