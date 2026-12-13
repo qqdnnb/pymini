@@ -1,10 +1,10 @@
 {
-  "version": "0.19.2",
-  "tag": "v0.19.2-android",
-  "notes": "正式打包 APK：编译项目 .java、输出 Download、可直接安装",
-  "apk": "https://github.com/qqdnnb/pymini/releases/download/v0.19.2-android/pymini-android.apk",
+  "version": "0.19.3",
+  "tag": "v0.19.3-android",
+  "notes": "打包时写入应用名（resources.arsc 等长替换）",
+  "apk": "https://github.com/qqdnnb/pymini/releases/download/v0.19.3-android/pymini-android.apk",
   "mirrors": [
-    "https://github.com/qqdnnb/pymini/releases/download/v0.19.2-android/pymini-android.apk"
+    "https://github.com/qqdnnb/pymini/releases/download/v0.19.3-android/pymini-android.apk"
   ],
-  "sha256": "20d7b35d26dfa9e66235f767b7a4b80d9a942d2fe370bddf18ffba836083d274"
+  "sha256": "2008d97447d3a7c7b19752422deedcdd8860eef212afa5ba43c323fdb4a79d97"
 }

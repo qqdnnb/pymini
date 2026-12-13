@@ -135,7 +135,7 @@ public class JavaBuilder {
         return list.toArray(new Path[0]);
     }
 
-    private void repackTemplate(File classesDex, File output) throws Exception {
+    private void repackTemplate(File classesDex, File output, String appName) throws Exception {
         File template = asset("template.apk");
         try (ZipFile zip = new ZipFile(template);
              ZipOutputStream out = new ZipOutputStream(new FileOutputStream(output))) {
@@ -145,10 +145,15 @@ public class JavaBuilder {
                 String name = entry.getName();
                 if (name.startsWith("META-INF/") || name.equals("classes.dex")) continue;
                 out.putNextEntry(new ZipEntry(name));
-                try (InputStream in = zip.getInputStream(entry)) {
-                    byte[] buffer = new byte[65536];
-                    int n;
-                    while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                if (name.equals("resources.arsc")) {
+                    byte[] data = readAll(zip.getInputStream(entry));
+                    out.write(patchLabel(data, appName));
+                } else {
+                    try (InputStream in = zip.getInputStream(entry)) {
+                        byte[] buffer = new byte[65536];
+                        int n;
+                        while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                    }
                 }
                 out.closeEntry();
             }
@@ -156,6 +161,47 @@ public class JavaBuilder {
             Files.copy(classesDex.toPath(), out);
             out.closeEntry();
         }
+    }
+
+    private static byte[] readAll(InputStream in) throws Exception {
+        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+        byte[] chunk = new byte[65536];
+        int n;
+        while ((n = in.read(chunk)) > 0) buffer.write(chunk, 0, n);
+        return buffer.toByteArray();
+    }
+
+    /** 把 resources.arsc 里的 32 字节占位标签替换为应用名（等长，UTF-8，空格填充）。 */
+    private static byte[] patchLabel(byte[] data, String appName) {
+        byte[] placeholder = "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int index = -1;
+        outer:
+        for (int i = 0; i + placeholder.length <= data.length; i++) {
+            for (int j = 0; j < placeholder.length; j++) {
+                if (data[i + j] != placeholder[j]) continue outer;
+            }
+            index = i;
+            break;
+        }
+        if (index < 0) return data;
+        String name = (appName == null || appName.trim().isEmpty()) ? "pymini App" : appName.trim();
+        byte[] raw = name.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (raw.length > placeholder.length) {
+            // 按字符边界截断
+            int cut = 0;
+            for (int i = 0; i < name.length(); i++) {
+                int size = String.valueOf(name.charAt(i)).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                if (cut + size > placeholder.length) break;
+                cut += size;
+            }
+            raw = name.substring(0, Math.max(cut, 0)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+        byte[] result = data.clone();
+        System.arraycopy(raw, 0, result, index, raw.length);
+        for (int i = raw.length; i < placeholder.length; i++) {
+            result[index + i] = ' ';
+        }
+        return result;
     }
 
     private void signApk(File input, File output) throws Exception {
@@ -226,7 +272,7 @@ public class JavaBuilder {
             if (!userDex.exists()) return log.append("d8 未生成 classes.dex\n").toString();
 
             File unsigned = new File(toolsDir(), "work/app-unsigned.apk");
-            repackTemplate(userDex, unsigned);
+            repackTemplate(userDex, unsigned, appName);
             File signed = new File(toolsDir(), "work/app-signed.apk");
             signApk(unsigned, signed);
             log.append("APK 生成：" ).append(signed.length()).append(" bytes\n");
