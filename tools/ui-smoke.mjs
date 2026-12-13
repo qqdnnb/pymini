@@ -164,10 +164,12 @@ assert(window.document.documentElement.dataset.ui === "aurora", "极光主题已
 
 $('.nav-btn[data-goto="files"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 assert($("#page-files").classList.contains("active"), "抽屉：文件面板滑出");
+assert(window.document.documentElement.classList.contains("drawer-open"), "抽屉打开时编辑器后退");
 assert(!$("#scrim").hidden, "抽屉：遮罩出现");
 $("#scrim").dispatchEvent(new window.Event("click", { bubbles: true }));
 assert(!$("#page-files").classList.contains("active"), "点击遮罩关闭抽屉");
 assert($("#page-editor").classList.contains("active"), "关闭后回到编辑器");
+assert(!window.document.documentElement.classList.contains("drawer-open"), "关闭后编辑器恢复");
 
 function swipe(fromX, toX) {
   const down = new window.MouseEvent("pointerdown", { clientX: fromX, clientY: 400, bubbles: true });

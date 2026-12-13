@@ -121,6 +121,7 @@ function closeDrawers() {
   if (scrim) scrim.hidden = true;
   $$(".nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.goto === "editor"));
   app.page = "editor";
+  document.documentElement.classList.remove("drawer-open");
   FX.haptic(8);
 }
 
@@ -138,6 +139,7 @@ function showPage(name) {
     if (editor) editor.classList.add("active");
     if (!alreadyOpen) {
       page.classList.add("active");
+      document.documentElement.classList.add("drawer-open");
       const scrim = $("#scrim");
       if (scrim) scrim.hidden = false;
       app.page = name;
@@ -1583,7 +1585,7 @@ function bindEvents() {
     renderTabs();
     toast("已刷新");
   };
-  $("#btn-menu").onclick = () => showPage("more");
+  $("#btn-menu").onclick = () => showPage(drawersMode() ? "files" : "more");
   $("#btn-more").onclick = () => showPage("more");
   $("#btn-more-close").onclick = () => showPage("editor");
   $("#scrim").onclick = () => closeDrawers();

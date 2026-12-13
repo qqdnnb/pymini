@@ -1041,8 +1041,8 @@ html.layout-drawers.compact .page {
   position: fixed;
   top: 86px;
   bottom: 84px;
-  width: 86vw;
-  max-width: 420px;
+  width: 84vw;
+  max-width: 380px;
   opacity: 1;
   transform: none;
   pointer-events: auto;
@@ -1065,10 +1065,19 @@ html.layout-drawers.compact #page-more {
 html.layout-drawers.compact #page-output,
 html.layout-drawers.compact #page-more {
   left: auto; right: 10px;
+  width: 90vw;
+  max-width: 440px;
   transform: translateX(108%);
   box-shadow: -12px 0 48px rgba(0, 0, 0, 0.45);
 }
 html.layout-drawers.compact .page.active { transform: translateX(0); }
+html.layout-drawers.compact #page-editor {
+  transition: transform 380ms var(--spring), filter 300ms var(--soft);
+}
+html.layout-drawers.compact.drawer-open #page-editor {
+  transform: translateX(8px) scale(0.985);
+  filter: brightness(0.9) saturate(0.9);
+}
 
 
 /* ---------------------------------------------------------------- 键盘与横屏 */
