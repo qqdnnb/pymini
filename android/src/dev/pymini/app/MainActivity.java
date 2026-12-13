@@ -309,6 +309,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String appVersion() {
+            return versionName();
+        }
+
+        @JavascriptInterface
         public void checkUpdate(String repo) {
             new Thread(() -> {
                 try {

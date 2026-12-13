@@ -1018,3 +1018,46 @@ html:not(.compact) #page-more {
 }
 html:not(.compact) #page-more.active { display: flex; animation: dialog-in 320ms var(--spring); }
 html:not(.compact) .brand small { display: inline; }
+
+
+/* ---------------------------------------------------------------- 抽屉布局（CodeForge 式） */
+.scrim {
+  position: fixed; inset: 0; z-index: 40;
+  background: rgba(4, 6, 10, 0.42);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  animation: fade-in 200ms var(--soft);
+}
+
+html.layout-drawers.compact #pages { display: block; }
+html.layout-drawers.compact .page {
+  position: fixed;
+  top: 10px;
+  bottom: 84px;
+  width: 86vw;
+  max-width: 420px;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition: transform 380ms var(--spring), box-shadow 300ms var(--soft);
+  z-index: 45;
+}
+html.layout-drawers.compact #page-editor {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  width: auto; max-width: none;
+  z-index: 1;
+}
+html.layout-drawers.compact #page-files,
+html.layout-drawers.compact #page-output,
+html.layout-drawers.compact #page-more {
+  transform: translateX(-108%);
+  box-shadow: 12px 0 48px rgba(0, 0, 0, 0.45);
+}
+html.layout-drawers.compact #page-output,
+html.layout-drawers.compact #page-more {
+  left: auto; right: 10px;
+  transform: translateX(108%);
+  box-shadow: -12px 0 48px rgba(0, 0, 0, 0.45);
+}
+html.layout-drawers.compact .page.active { transform: translateX(0); }

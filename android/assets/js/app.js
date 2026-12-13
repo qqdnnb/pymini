@@ -10,7 +10,8 @@ const app = {
   stopRequested: false,
   problems: [],
   settings: { fontSize: 13.5, theme: "dracula", tabSize: 4, wrap: true,
-              uiScale: 1, outCollapsed: false, workerMode: false, uiTheme: "dark" },
+              uiScale: 1, outCollapsed: false, workerMode: false,
+              uiTheme: "dark", layout: "pages" },
   pyminiFiles: {},
   runnerText: "",
   worker: null,
@@ -79,6 +80,7 @@ function applySettings() {
   Editor.setTabSize(app.settings.tabSize);
   Editor.cm.setOption("lineWrapping", !!app.settings.wrap);
   document.documentElement.dataset.ui = app.settings.uiTheme || "dark";
+  document.documentElement.classList.toggle("layout-drawers", app.settings.layout === "drawers");
   document.body.style.zoom = String(app.settings.uiScale || 1);
   setTimeout(() => Editor.refresh(), 60);
 }
@@ -105,9 +107,47 @@ function updateNavPill() {
   pill.style.transform = "translateX(" + (rect.left - navRect.left) + "px)";
 }
 
+function drawersMode() {
+  return document.documentElement.classList.contains("compact")
+    && app.settings.layout === "drawers";
+}
+
+function closeDrawers() {
+  $$(".page").forEach((item) => item.classList.remove("active"));
+  const editor = $("#page-editor");
+  if (editor) editor.classList.add("active");
+  const scrim = $("#scrim");
+  if (scrim) scrim.hidden = true;
+  $$(".nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.goto === "editor"));
+  app.page = "editor";
+}
+
 function showPage(name) {
   const page = document.querySelector('.page[data-page="' + name + '"]');
   if (!page) return;
+  if (drawersMode()) {
+    if (name === "editor") {
+      closeDrawers();
+      return;
+    }
+    const alreadyOpen = page.classList.contains("active");
+    $$(".page").forEach((item) => item.classList.remove("active"));
+    const editor = $("#page-editor");
+    if (editor) editor.classList.add("active");
+    if (!alreadyOpen) {
+      page.classList.add("active");
+      const scrim = $("#scrim");
+      if (scrim) scrim.hidden = false;
+      app.page = name;
+      if (name === "output") setTimeout(() => Editor.refresh(), 90);
+    } else {
+      closeDrawers();
+    }
+    $$(".nav-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.goto === name && !alreadyOpen);
+    });
+    return;
+  }
   if (name === "more" && isWide()) {
     page.classList.toggle("active");
     app.page = page.classList.contains("active") ? "more" : "editor";
@@ -1536,6 +1576,7 @@ function bindEvents() {
   $("#btn-menu").onclick = () => showPage("more");
   $("#btn-more").onclick = () => showPage("more");
   $("#btn-more-close").onclick = () => showPage("editor");
+  $("#scrim").onclick = () => closeDrawers();
   $$(".nav-btn").forEach((btn) => {
     btn.onclick = () => showPage(btn.dataset.goto);
   });
@@ -1584,6 +1625,7 @@ function bindEvents() {
     updateCompact();
     const nowWide = !document.documentElement.classList.contains("compact");
     if (wasWide !== nowWide && !nowWide) showPage(app.page || "editor");
+    if (nowWide) { const scrim = $("#scrim"); if (scrim) scrim.hidden = true; }
     updateNavPill();
     if (Editor.refresh) Editor.refresh();
   });
@@ -1635,6 +1677,11 @@ function openSettings() {
     <label>主题</label>
     <select id="set-theme">${themes.map(([value, label]) =>
       `<option value="${value}" ${app.settings.theme === value ? "selected" : ""}>${label}</option>`).join("")}</select>
+    <label>手机布局</label>
+    <select id="set-layout">
+      <option value="pages" ${(app.settings.layout || "pages") === "pages" ? "selected" : ""}>一屏一页（默认）</option>
+      <option value="drawers" ${app.settings.layout === "drawers" ? "selected" : ""}>编辑器常驻 + 抽屉（CodeForge 式）</option>
+    </select>
     <label>界面主题</label>
     <select id="set-ui">
       <option value="dark" ${(app.settings.uiTheme || "dark") === "dark" ? "selected" : ""}>暗色（金色）</option>
@@ -1662,6 +1709,7 @@ function openSettings() {
       app.settings.tabSize = parseInt($("#set-tab").value, 10);
       app.settings.uiScale = parseFloat($("#set-scale").value);
       app.settings.uiTheme = $("#set-ui").value;
+      app.settings.layout = $("#set-layout").value;
       app.settings.workerMode = !!$("#set-worker").checked;
       saveSettings();
       applySettings();
@@ -1673,9 +1721,12 @@ function openSettings() {
 function openAbout() {
   showDialog({
     title: "关于 pymini",
-    bodyHtml: `<div>pymini 安卓 IDE</div>
-      <div style="color:var(--muted);font-size:12px;margin-top:8px">
+    bodyHtml: `<div>pymini 安卓 IDE <b>v${window.Android && Android.appVersion ? Android.appVersion() : "?"}</b></div>
+      <div style="color:var(--muted);font-size:12px;margin-top:8px;line-height:1.7">
       自研 Python 解释器（词法/语法/字节码/虚拟机），运行在 Pyodide（CPython ${app.pyodide ? app.pyodide.version : "?"}）上。<br>
+      视口：${window.innerWidth}×${window.innerHeight}px · 布局：${
+        document.documentElement.classList.contains("compact") ? "紧凑" : "三栏"
+      } · ${app.settings.layout === "drawers" ? "抽屉" : "分页"}<br>
       GitHub: github.com/qqdnnb/pymini</div>`,
     okLabel: "好",
     showCancel: false,

@@ -1,6 +1,4 @@
-/* 界面冒烟测试（需要先 npm i jsdom）：
-   node tools/ui-smoke.mjs android/assets
-   在无浏览器环境下加载新界面，验证启动、分页、更多页与设置弹窗。 */
+/* 界面冒烟测试（需先 npm i jsdom）：node tools/ui-smoke.mjs android/assets */
 import fs from "node:fs";
 import path from "node:path";
 import { JSDOM } from "jsdom";
@@ -141,7 +139,20 @@ $("#opt-settings").dispatchEvent(new window.Event("click", { bubbles: true }));
 assert(!$("#dialog-mask").hidden, "设置弹窗可打开");
 assert(!!$("#set-scale"), "设置里有界面缩放");
 assert(!!$("#set-worker"), "设置里有 Worker 开关");
-$("#dialog-cancel").dispatchEvent(new window.Event("click", { bubbles: true }));
+assert(!!$("#set-layout"), "设置里有手机布局");
+assert(!!$("#set-ui"), "设置里有界面主题");
+$("#set-layout").value = "drawers";
+$("#set-ui").value = "aurora";
+$("#dialog-ok").dispatchEvent(new window.Event("click", { bubbles: true }));
+assert(window.document.documentElement.classList.contains("layout-drawers"), "抽屉布局已启用");
+assert(window.document.documentElement.dataset.ui === "aurora", "极光主题已启用");
+
+$('.nav-btn[data-goto="files"]').dispatchEvent(new window.Event("click", { bubbles: true }));
+assert($("#page-files").classList.contains("active"), "抽屉：文件面板滑出");
+assert(!$("#scrim").hidden, "抽屉：遮罩出现");
+$("#scrim").dispatchEvent(new window.Event("click", { bubbles: true }));
+assert(!$("#page-files").classList.contains("active"), "点击遮罩关闭抽屉");
+assert($("#page-editor").classList.contains("active"), "关闭后回到编辑器");
 
 if (errors.length) {
   console.log("\nERRORS:");
