@@ -12,7 +12,7 @@ for folder, _dirs, files in os.walk(SRC):
         if not name.endswith(".py"):
             continue
         full = os.path.join(folder, name)
-        relative = os.path.relpath(full, SRC).replace(os.sep, "/")
+        relative = "pymini/" + os.path.relpath(full, SRC).replace(os.sep, "/")
         with open(full, encoding="utf-8") as handle:
             bundle[relative] = handle.read()
 

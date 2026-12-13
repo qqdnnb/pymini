@@ -688,6 +688,13 @@ function syncWorkspaceToFS() {
 }
 
 function writePyminiFiles(entries) {
+  // 兼容旧 bundle：键必须带 pymini/ 前缀，否则 import pymini 会失败
+  const normalized = {};
+  Object.keys(entries).forEach((key) => {
+    const path = key.startsWith("pymini/") ? key : "pymini/" + key;
+    normalized[path] = entries[key];
+  });
+  entries = normalized;
   fsMkdir("/pymini_src");
   const names = Object.keys(entries);
   names.forEach((relative, index) => {
