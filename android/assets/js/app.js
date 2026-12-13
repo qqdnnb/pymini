@@ -1976,34 +1976,50 @@ function openPackApk() {
   for (const [path, text] of Object.entries(Workspace.state.files)) {
     if (path.endsWith(".java")) javaFiles[path] = text;
   }
-  if (!Object.keys(javaFiles).length) {
-    toast("项目里没有 .java 文件（例如 user/App.java）");
-    return;
-  }
-  promptDialog("打包 APK", Workspace.state.project || "pymini App", (name) => {
-    toast("正在编译并打包…");
-    setTimeout(() => {
-      let result = "";
-      try {
-        result = Android.buildApk(name || "pymini App", JSON.stringify(javaFiles));
-      } catch (err) {
-        result = String(err);
-      }
-      const ok = result.includes("已保存：");
-      showDialog({
-        title: ok ? "打包完成" : "打包失败",
-        bodyHtml: `<pre style="white-space:pre-wrap;font-size:11px;max-height:50vh;overflow:auto">${escapeHtml(result)}</pre>`,
-        okLabel: ok ? "安装" : "好",
-        showCancel: true,
-        onOk: () => {
-          if (ok) {
-            try { toast(Android.installLastApk()); } catch (err) { toast("安装失败：" + err); }
-          }
-        },
-      });
-    }, 60);
+  if (!Object.keys(javaFiles).length) { toast("项目里没有 .java 文件（例如 user/App.java）"); return; }
+  app.packIcon = null;
+  showDialog({
+    title: "打包 APK",
+    bodyHtml: `<label>应用名</label><input id="pack-name" value="${escapeHtml(Workspace.state.project || "pymini App")}">
+      <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
+        <button id="pack-icon" class="tool-btn">选择图标…</button>
+        <span id="pack-icon-info" style="color:var(--muted);font-size:12px">未选择（用默认图标）</span>
+      </div>
+      <div style="color:var(--muted);font-size:11.5px;margin-top:10px">入口需提供 user.App.main(Activity)；包名固定 dev.pymini.userapp。</div>`,
+    okLabel: "开始打包",
+    showCancel: true,
+    onOk: () => {
+      const name = ($("#pack-name") && $("#pack-name").value) || "pymini App";
+      toast("正在编译并打包…");
+      setTimeout(() => {
+        let result = "";
+        try {
+          result = Android.buildApk(name, JSON.stringify(javaFiles), app.packIcon || "");
+        } catch (err) { result = String(err); }
+        const ok = result.includes("已保存：");
+        showDialog({
+          title: ok ? "打包完成" : "打包失败",
+          bodyHtml: `<pre style="white-space:pre-wrap;font-size:11px;max-height:50vh;overflow:auto">${escapeHtml(result)}</pre>`,
+          okLabel: ok ? "安装" : "好",
+          showCancel: true,
+          onOk: () => { if (ok) { try { toast(Android.installLastApk()); } catch (err) { toast("安装失败：" + err); } } },
+        });
+      }, 60);
+    },
   });
+  $("#pack-icon").onclick = () => {
+    try { Android.openBinaryFile("icon"); } catch (err) { toast("无法打开文件选择器"); }
+  };
 }
+
+window.pyminiBinaryResult = function (id, name, base64) {
+  if (id !== "icon") return;
+  if (!base64) { toast("未选择图标"); return; }
+  app.packIcon = base64;
+  const info = $("#pack-icon-info");
+  if (info) info.textContent = "已选择：" + (name || "icon.png");
+  toast("图标已选择，点「开始打包」生效");
+};
 
 function runSelfTest() {
   const lines = [];

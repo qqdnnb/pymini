@@ -105,7 +105,7 @@ public class JavaBuilder {
         try {
             org.json.JSONObject files = new org.json.JSONObject();
             files.put("user/App.java", sourceCode);
-            return buildApk(appName, files.toString());
+            return buildApk(appName, files.toString(), null);
         } catch (Exception err) {
             return "打包失败：" + err;
         }
@@ -135,7 +135,7 @@ public class JavaBuilder {
         return list.toArray(new Path[0]);
     }
 
-    private void repackTemplate(File classesDex, File output, String appName) throws Exception {
+    private void repackTemplate(File classesDex, File output, String appName, byte[] icon) throws Exception {
         File template = asset("template.apk");
         try (ZipFile zip = new ZipFile(template);
              ZipOutputStream out = new ZipOutputStream(new FileOutputStream(output))) {
@@ -148,6 +148,8 @@ public class JavaBuilder {
                 if (name.equals("resources.arsc")) {
                     byte[] data = readAll(zip.getInputStream(entry));
                     out.write(patchLabel(data, appName));
+                } else if (icon != null && name.startsWith("res/") && name.endsWith("ic_launcher.png")) {
+                    out.write(icon);
                 } else {
                     try (InputStream in = zip.getInputStream(entry)) {
                         byte[] buffer = new byte[65536];
@@ -242,7 +244,7 @@ public class JavaBuilder {
     }
 
     /** filesJson: {"user/App.java": "源码", ...} */
-    public String buildApk(String appName, String filesJson) {
+    public String buildApk(String appName, String filesJson, String iconBase64) {
         StringBuilder log = new StringBuilder();
         try {
             org.json.JSONObject files = new org.json.JSONObject(filesJson);
@@ -272,7 +274,11 @@ public class JavaBuilder {
             if (!userDex.exists()) return log.append("d8 未生成 classes.dex\n").toString();
 
             File unsigned = new File(toolsDir(), "work/app-unsigned.apk");
-            repackTemplate(userDex, unsigned, appName);
+            byte[] icon = null;
+            if (iconBase64 != null && !iconBase64.isEmpty()) {
+                icon = android.util.Base64.decode(iconBase64, android.util.Base64.DEFAULT);
+            }
+            repackTemplate(userDex, unsigned, appName, icon);
             File signed = new File(toolsDir(), "work/app-signed.apk");
             signApk(unsigned, signed);
             log.append("APK 生成：" ).append(signed.length()).append(" bytes\n");

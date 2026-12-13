@@ -320,8 +320,8 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String buildApk(String appName, String filesJson) {
-            return new JavaBuilder(MainActivity.this).buildApk(appName, filesJson);
+        public String buildApk(String appName, String filesJson, String iconBase64) {
+            return new JavaBuilder(MainActivity.this).buildApk(appName, filesJson, iconBase64);
         }
 
         @JavascriptInterface
