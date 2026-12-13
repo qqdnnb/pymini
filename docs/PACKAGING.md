@@ -40,3 +40,16 @@
 - 只能一个入口 `user.App.main(Activity)`，不支持多 Activity/自定义 manifest 权限；
 - 编译在手机上比电脑慢，首次打包需要解压 `android.jar`（约 15MB）；
 - 工具链让 APK 体积增加约 38MB。
+
+## 验证记录（2026-12）
+
+在开发环境（Linux + JDK21 + Android SDK）上用**与 App 相同的代码路径**验证：
+
+- ECJ 编译继承 `android.app.Activity` 的类 → 成功；
+- d8 反射调用（`D8Command.builder` / `addProgramFiles` / `setOutput` / `D8.run`）→ 生成 dex；
+- apksig 反射调用（`ApkSigner$SignerConfig$Builder` / `ApkSigner$Builder`）→ 签名通过；
+- 直接调用 `JavaBuilder.patchLabel` / `patchVersion` 处理模板后重新签名，`aapt2 dump badging` 显示：
+  - `application-label:'我的应用'`
+  - `versionName:'3.2.1'`
+
+App 内唯一未在本机验证的是 Android 上的 `DexClassLoader` 加载（本环境无模拟器），需要真机实测。
