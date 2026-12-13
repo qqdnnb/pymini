@@ -1802,6 +1802,7 @@ function bindEvents() {
     btn.onclick = () => showPage(btn.dataset.goto);
   });
   $("#opt-update").onclick = checkUpdate;
+  $("#opt-pack").onclick = () => openPackApk();
   $("#opt-device").onclick = () => openDeviceBrowser("/storage/emulated/0");
   $("#opt-import-project").onclick = importProject;
   $("#opt-export-project").onclick = exportProject;

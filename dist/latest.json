@@ -1,10 +1,10 @@
 {
-  "version": "0.19.6",
-  "tag": "v0.19.6-android",
-  "notes": "Java 语法高亮 + 新建 Java 项目模板",
-  "apk": "https://github.com/qqdnnb/pymini/releases/download/v0.19.6-android/pymini-android.apk",
+  "version": "0.19.7",
+  "tag": "v0.19.7-android",
+  "notes": "更多页加入打包入口；模板占位回归测试",
+  "apk": "https://github.com/qqdnnb/pymini/releases/download/v0.19.7-android/pymini-android.apk",
   "mirrors": [
-    "https://github.com/qqdnnb/pymini/releases/download/v0.19.6-android/pymini-android.apk"
+    "https://github.com/qqdnnb/pymini/releases/download/v0.19.7-android/pymini-android.apk"
   ],
-  "sha256": "a320a48d69f8585220548b2dfe10752ad9d3b79e0faa594640ca3d5c84b7025a"
+  "sha256": "395fea4f767a7e7295fbccee9e88cf027bd286308b356a7afac3f8fbf7f0113c"
 }

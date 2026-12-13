@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pymini"
-version = "0.19.6"
+version = "0.19.7"
 description = "用 Python 从零写的 Python 解释器：自研词法/语法/字节码/虚拟机，带 REPL、语法高亮、补全与 LSP"
 readme = "README.md"
 requires-python = ">=3.9"
