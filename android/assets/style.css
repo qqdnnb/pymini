@@ -1128,3 +1128,7 @@ body { padding: 0; gap: 0; }
   font-weight: 700;
   padding: 0 12px !important;
 }
+
+.project-row { display: flex; align-items: center; gap: 4px; }
+.project-row .sheet-row { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-row .mini-btn { padding: 6px 9px; font-size: 14px; }

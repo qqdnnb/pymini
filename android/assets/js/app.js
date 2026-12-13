@@ -306,9 +306,13 @@ function refreshProjectUI() {
 function openProjectList() {
   const projects = Workspace.listProjects();
   const rows = projects.map((item) =>
-    `<button class="sheet-row" data-project="${escapeHtml(item.name)}">
-      ${escapeHtml(item.name)}${item.current ? "（当前）" : ""} · ${item.files} 个文件
-    </button>`).join("");
+    `<div class="project-row">
+      <button class="sheet-row" data-project="${escapeHtml(item.name)}">
+        ${escapeHtml(item.name)}${item.current ? "（当前）" : ""} · ${item.files} 个文件
+      </button>
+      <button class="mini-btn" data-rename="${escapeHtml(item.name)}" aria-label="重命名">✎</button>
+      <button class="mini-btn" data-delete="${escapeHtml(item.name)}" aria-label="删除">🗑</button>
+    </div>`).join("");
   showDialog({
     title: "项目",
     bodyHtml: `<div class="cmd-list">${rows || '<div class="sheet-row">还没有项目</div>'}</div>`,
@@ -326,6 +330,36 @@ function openProjectList() {
         refreshProjectUI();
         toast("已打开项目：" + name);
       }
+    };
+  });
+  $$("#dialog-body [data-rename]").forEach((button) => {
+    button.onclick = (event) => {
+      event.stopPropagation();
+      const oldName = button.dataset.rename;
+      closeDialog();
+      promptDialog("重命名项目", oldName, (name) => {
+        if (Workspace.renameProject(oldName, name)) {
+          refreshProjectUI();
+          toast("已重命名");
+        } else {
+          toast("重命名失败（可能重名）");
+        }
+      });
+    };
+  });
+  $$("#dialog-body [data-delete]").forEach((button) => {
+    button.onclick = (event) => {
+      event.stopPropagation();
+      const name = button.dataset.delete;
+      closeDialog();
+      confirmDialog("删除项目", `删除「${name}」及其文件？`, () => {
+        if (Workspace.deleteProject(name)) {
+          refreshProjectUI();
+          toast("已删除");
+        } else {
+          toast("不能删除当前项目，请先切换");
+        }
+      });
     };
   });
   const body = $("#dialog-body");
@@ -1876,6 +1910,26 @@ function jumpToError() {
   Editor.jump(parseInt(match[1], 10), 1);
 }
 
+function runSelfTest() {
+  const lines = [];
+  lines.push("app.ready = " + app.ready);
+  lines.push("api: " + Object.keys(app.api || {}).join(", "));
+  lines.push("file: " + (Workspace.state.active || "main.py"));
+  try {
+    const prepared = pyCall("pymini_prepare", Editor.getText(), Workspace.state.active || "main.py");
+    lines.push("prepare: " + JSON.stringify(prepared));
+  } catch (err) {
+    lines.push("prepare 失败: " + (err && err.stack ? err.stack : err));
+  }
+  showDialog({
+    title: "运行自检",
+    bodyHtml: `<pre style="white-space:pre-wrap;font-size:11px;max-height:50vh;overflow:auto">${escapeHtml(lines.join("\n"))}</pre>`,
+    okLabel: "好",
+    showCancel: false,
+    onOk: () => null,
+  });
+}
+
 function openCommandPalette() {
   const actions = [
     ["运行当前文件", runCurrent],
@@ -1894,6 +1948,7 @@ function openCommandPalette() {
     ["撤销", () => Editor.cm.undo()],
     ["重做", () => Editor.cm.redo()],
     ["跳到错误行", jumpToError],
+    ["运行自检", runSelfTest],
     ["清空控制台", clearConsole],
     ["导出项目 zip", exportProject],
     ["导入项目 zip", importProject],

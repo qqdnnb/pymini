@@ -187,6 +187,21 @@ const Workspace = {
     return this.openProject(name);
   },
 
+  renameProject(oldName, newName) {
+    if (!newName || oldName === newName) return false;
+    const map = this.projects();
+    if (map[newName]) return false;
+    map[newName] = map[oldName] || this.snapshot();
+    delete map[oldName];
+    this.writeProjects(map);
+    if (this.state.project === oldName) {
+      this.state.project = newName;
+      localStorage.setItem(this.CURRENT_KEY, newName);
+      this.save();
+    }
+    return true;
+  },
+
   deleteProject(name) {
     if (name === this.state.project) return false;
     const map = this.projects();
