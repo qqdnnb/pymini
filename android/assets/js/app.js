@@ -11,7 +11,7 @@ const app = {
   problems: [],
   settings: { fontSize: 13.5, theme: "dracula", tabSize: 4, wrap: true,
               uiScale: 1, outCollapsed: false, workerMode: false,
-              uiTheme: "dark", layout: "drawers", threePane: false },
+              uiTheme: "dark", layout: "pages", threePane: false },
   pyminiFiles: {},
   runnerText: "",
   worker: null,
@@ -80,7 +80,7 @@ function applySettings() {
   Editor.setTabSize(app.settings.tabSize);
   Editor.cm.setOption("lineWrapping", !!app.settings.wrap);
   document.documentElement.dataset.ui = app.settings.uiTheme || "dark";
-  document.documentElement.classList.toggle("layout-drawers", app.settings.layout === "drawers");
+  document.documentElement.classList.remove("layout-drawers");
   document.body.style.zoom = String(app.settings.uiScale || 1);
   setTimeout(() => Editor.refresh(), 60);
 }
@@ -109,8 +109,8 @@ function updateNavPill() {
 }
 
 function drawersMode() {
-  return document.documentElement.classList.contains("compact")
-    && app.settings.layout === "drawers";
+  // 统一为整页切换，抽屉逻辑保留代码但不再启用
+  return false;
 }
 
 function closeDrawers() {
@@ -1775,17 +1775,6 @@ function openSettings() {
              ${app.settings.threePane ? "checked" : ""}>
       平板/桌面三栏（需 ≥1100px，默认关闭）
     </label>
-    <label>手机布局</label>
-    <select id="set-layout">
-      <option value="drawers" ${(app.settings.layout || "drawers") === "drawers" ? "selected" : ""}>编辑器常驻 + 抽屉（默认，CodeForge 式）</option>
-      <option value="pages" ${app.settings.layout === "pages" ? "selected" : ""}>一屏一页</option>
-    </select>
-    <label>界面主题</label>
-    <select id="set-ui">
-      <option value="dark" ${(app.settings.uiTheme || "dark") === "dark" ? "selected" : ""}>暗色（金色）</option>
-      <option value="aurora" ${app.settings.uiTheme === "aurora" ? "selected" : ""}>极光蓝紫（WebCatX 风）</option>
-      <option value="light" ${app.settings.uiTheme === "light" ? "selected" : ""}>浅色</option>
-    </select>
     <label>界面缩放</label>
     <select id="set-scale">${[0.9, 1, 1.1, 1.2, 1.3].map((scale) =>
       `<option value="${scale}" ${Number(app.settings.uiScale || 1) === scale ? "selected" : ""}>${Math.round(scale * 100)}%</option>`).join("")}</select>
@@ -1806,8 +1795,6 @@ function openSettings() {
       app.settings.theme = $("#set-theme").value;
       app.settings.tabSize = parseInt($("#set-tab").value, 10);
       app.settings.uiScale = parseFloat($("#set-scale").value);
-      app.settings.uiTheme = $("#set-ui").value;
-      app.settings.layout = $("#set-layout").value;
       app.settings.threePane = !!$("#set-three-pane").checked;
       updateCompact();
       if (!window.document.documentElement.classList.contains("compact")) {

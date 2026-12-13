@@ -154,56 +154,17 @@ $("#opt-settings").dispatchEvent(new window.Event("click", { bubbles: true }));
 assert(!$("#dialog-mask").hidden, "设置弹窗可打开");
 assert(!!$("#set-scale"), "设置里有界面缩放");
 assert(!!$("#set-worker"), "设置里有 Worker 开关");
-assert(!!$("#set-layout"), "设置里有手机布局");
-assert(!!$("#set-ui"), "设置里有界面主题");
-$("#set-layout").value = "drawers";
-$("#set-ui").value = "aurora";
 $("#dialog-ok").dispatchEvent(new window.Event("click", { bubbles: true }));
-assert(window.document.documentElement.classList.contains("layout-drawers"), "抽屉布局已启用");
-assert(window.document.documentElement.dataset.ui === "aurora", "极光主题已启用");
 
 $('.nav-btn[data-goto="files"]').dispatchEvent(new window.Event("click", { bubbles: true }));
-assert($("#page-files").classList.contains("active"), "抽屉：文件面板滑出");
-assert(window.document.documentElement.classList.contains("drawer-open"), "抽屉打开时编辑器后退");
-assert(!$("#scrim").hidden, "抽屉：遮罩出现");
-$("#scrim").dispatchEvent(new window.Event("click", { bubbles: true }));
-assert(!$("#page-files").classList.contains("active"), "点击遮罩关闭抽屉");
-assert($("#page-editor").classList.contains("active"), "关闭后回到编辑器");
-assert(!window.document.documentElement.classList.contains("drawer-open"), "关闭后编辑器恢复");
+assert($("#page-files").classList.contains("active"), "导航切到文件页");
+assert(!$("#page-editor").classList.contains("active"), "编辑页同时隐藏");
 
-function drag(fromX, toX) {
-  const down = new window.MouseEvent("pointerdown", { clientX: fromX, clientY: 400, bubbles: true });
-  const move = new window.MouseEvent("pointermove", { clientX: (fromX + toX) / 2, clientY: 401, bubbles: true });
-  const up = new window.MouseEvent("pointerup", { clientX: toX, clientY: 402, bubbles: true });
-  window.document.body.dispatchEvent(down);
-  window.document.body.dispatchEvent(move);
-  const follow = window.document.querySelector("#page-files").style.transform;
-  window.document.body.dispatchEvent(up);
-  return follow;
-}
-function swipe(fromX, toX) {
-  const down = new window.MouseEvent("pointerdown", { clientX: fromX, clientY: 400, bubbles: true });
-  const up = new window.MouseEvent("pointerup", { clientX: toX, clientY: 402, bubbles: true });
-  window.document.body.dispatchEvent(down);
-  window.document.body.dispatchEvent(up);
-}
-const follow = drag(5, 900);
-assert(follow && follow.includes("translateX"), "抽屉跟手拖动（transform 生效）");
-assert($("#page-files").classList.contains("active"), "拖动松手打开文件抽屉");
-$("#scrim").dispatchEvent(new window.Event("click", { bubbles: true }));
-assert(!$("#page-files").classList.contains("active"), "遮罩关闭文件抽屉");
+$('.nav-btn[data-goto="output"]').dispatchEvent(new window.Event("click", { bubbles: true }));
+assert($("#page-output").classList.contains("active"), "导航切到输出页");
 
-function setWidth(width) {
-  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
-  window.dispatchEvent(new window.Event("resize"));
-}
-setWidth(980);
-assert(window.document.documentElement.classList.contains("compact"), "980px 仍为紧凑单页");
-setWidth(1400);
-assert(window.document.documentElement.classList.contains("compact"), "默认 1400px 也不进三栏");
-setWidth(400);
-setWidth(400);
-assert(window.document.documentElement.classList.contains("compact"), "400px 回到紧凑单页");
+$('.nav-btn[data-goto="editor"]').dispatchEvent(new window.Event("click", { bubbles: true }));
+assert($("#page-editor").classList.contains("active"), "导航切回编辑页");
 
 $("#code").dispatchEvent(new window.Event("focusin", { bubbles: true }));
 assert(window.document.documentElement.classList.contains("keyboard-open"), "输入时隐藏底部导航");
@@ -212,6 +173,10 @@ $("#code").dispatchEvent(new window.Event("focusout", { bubbles: true }));
 await new Promise((resolve) => setTimeout(resolve, 260));
 assert(!window.document.documentElement.classList.contains("keyboard-open"), "失焦后恢复底部导航");
 
+function setWidth(width) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  window.dispatchEvent(new window.Event("resize"));
+}
 setWidth(1400);
 $('.nav-btn[data-goto="more"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 $("#opt-settings").dispatchEvent(new window.Event("click", { bubbles: true }));

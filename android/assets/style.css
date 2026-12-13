@@ -10,52 +10,23 @@
 }
 
 :root {
-  --bg: #0a0c11;
-  --text: #eef1f7;
-  --muted: #8b93a7;
-  --accent: #f7d354;
-  --accent-2: #ffa94d;
-  --accent-grad: linear-gradient(135deg, #f7d354 0%, #ffa94d 100%);
-  --ok: #5ee0a0;
-  --warn: #ffc857;
-  --error: #ff6b7a;
-  --radius: 22px;
-  --radius-sm: 14px;
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --card: #2c2c2e;
+  --card-2: #3a3a3c;
+  --text: #f2f2f7;
+  --muted: #8e8e93;
+  --accent: #3b82f6;
+  --accent-2: #5b9dff;
+  --accent-grad: linear-gradient(135deg, #2f6bf6 0%, #5b9dff 100%);
+  --ok: #32d74b;
+  --warn: #ffd60a;
+  --error: #ff453a;
+  --radius: 26px;
+  --radius-sm: 16px;
   --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --soft: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-html[data-ui="aurora"] {
-  --accent: #7aa8ff;
-  --accent-2: #a78bfa;
-  --accent-grad: linear-gradient(135deg, #7aa8ff 0%, #a78bfa 100%);
-  --ok: #4be0c0;
-  --warn: #ffcf5c;
-}
-
-html[data-ui="light"] {
-  --bg: #eef2f9;
-  --text: #151a24;
-  --muted: #5a6478;
-  --accent: #2f6cf5;
-  --accent-2: #7a5cf0;
-  --accent-grad: linear-gradient(135deg, #2f6cf5 0%, #7a5cf0 100%);
-  --ok: #12855a;
-  --warn: #a26200;
-  --error: #c81e3a;
-}
-
-html[data-theme="light"] {
-  --bg: #eef1f6;
-  --text: #181c25;
-  --muted: #5d6678;
-  --accent: #b07b00;
-  --accent-2: #d97706;
-  --accent-grad: linear-gradient(135deg, #c98f00 0%, #d97706 100%);
-  --ok: #1a7f4d;
-  --warn: #a15c00;
-  --error: #c81e3a;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -794,8 +765,6 @@ body {
   display: flex; align-items: center; justify-content: center;
   padding: 24px;
   background: rgba(6, 8, 12, 0.72);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   animation: fade-in 240ms var(--soft);
 }
 .boot.hidden { display: none; }
@@ -830,8 +799,6 @@ body {
   display: flex; align-items: center; justify-content: center;
   padding: 22px;
   background: rgba(4, 6, 10, 0.5);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
   animation: fade-in 180ms var(--soft);
 }
 .dialog {
@@ -1031,8 +998,6 @@ html:not(.compact) .brand small { display: inline; }
 .scrim {
   position: fixed; inset: 0; z-index: 40;
   background: rgba(4, 6, 10, 0.42);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
   animation: fade-in 200ms var(--soft);
 }
 
@@ -1095,3 +1060,51 @@ html.keyboard-open body { padding-bottom: 4px; }
   .file-tree, .more-list { padding-bottom: 8px; }
   .page-head { padding: 8px 12px 6px; }
 }
+
+
+/* ---------------------------------------------------------------- WebCatX 风格覆盖 */
+body { background: #000; }
+#topbar { background: #1c1c1e; border: none; box-shadow: none; border-radius: 0 0 0 0; }
+#pages { background: transparent; }
+.page { background: #1c1c1e; border: none; box-shadow: none; border-radius: 0; }
+#bottom-nav {
+  background: #2c2c2e;
+  border: 1px solid rgba(255,255,255,0.08);
+  box-shadow: none;
+  border-radius: 22px;
+}
+.nav-pill { background: var(--accent-grad); border: none; box-shadow: none; }
+.nav-btn.active { color: #fff; }
+#statusbar { background: #1c1c1e; border-radius: 0; }
+.tree-row, .more-row { background: #2c2c2e; border: none; }
+.tree-row.active { background: #343a4d; border: none; }
+.tab { background: #2c2c2e; border: none; }
+.tab.active { background: #3a3a3c; border: none; }
+.segmented { background: #2c2c2e; border: none; }
+.seg-indicator { background: #3a3a3c; border: none; }
+.dialog { background: #2c2c2e; border: 1px solid rgba(255,255,255,0.1); }
+.sheet-row { color: var(--text); }
+.boot-card { background: #2c2c2e; }
+.toast { background: #2c2c2e; }
+.icon-btn, .mini-btn, .tool-btn, .foot-btn { background: #2c2c2e; border-color: rgba(255,255,255,0.08); }
+.run-fab { background: var(--accent-grad); color: #fff; box-shadow: 0 8px 20px rgba(47,107,246,0.35); }
+.quick-action .qa-icon { border-radius: 16px; }
+.file-icon { border-radius: 14px; box-shadow: none; }
+.symbol-bar { background: #2c2c2e; }
+.symbol-bar button { background: #3a3a3c; border-color: transparent; }
+.CodeMirror { background: #0b0b0d !important; }
+#editor-host, .out-panel { background: #0b0b0d; }
+.page-head h2 { font-size: 22px; color: var(--text); letter-spacing: 0; }
+
+
+/* ---------------------------------------------------------------- 无边框铺满（WebCatX 风格） */
+body { padding: 0; gap: 0; }
+#topbar { padding: 14px 16px 10px; border-radius: 0; }
+#pages { padding: 0; }
+.page { border-radius: 0; }
+#statusbar { margin: 0 12px 4px; border-radius: 12px; background: #1c1c1e; }
+#bottom-nav { margin: 6px 12px calc(8px + env(safe-area-inset-bottom, 0px)); }
+.page-head { padding: 18px 18px 6px; }
+.path-row { padding: 4px 16px 2px; }
+.quick-actions { padding: 8px 10px 16px; }
+.file-tree { padding: 2px 14px 20px; }
