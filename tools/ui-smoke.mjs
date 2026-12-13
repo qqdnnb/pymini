@@ -176,6 +176,13 @@ assert(!window.document.documentElement.classList.contains("compact"), "1400px �
 setWidth(400);
 assert(window.document.documentElement.classList.contains("compact"), "400px 回到紧凑单页");
 
+$("#code").dispatchEvent(new window.Event("focusin", { bubbles: true }));
+assert(window.document.documentElement.classList.contains("keyboard-open"), "输入时隐藏底部导航");
+window.document.body.focus();
+$("#code").dispatchEvent(new window.Event("focusout", { bubbles: true }));
+await new Promise((resolve) => setTimeout(resolve, 260));
+assert(!window.document.documentElement.classList.contains("keyboard-open"), "失焦后恢复底部导航");
+
 if (errors.length) {
   console.log("\nERRORS:");
   for (const err of errors) console.log(" -", err);

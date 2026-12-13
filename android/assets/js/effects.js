@@ -85,7 +85,7 @@ const FX = {
     document.addEventListener("pointerdown", (event) => {
       const target = event.target;
       if (!target || typeof target.closest !== "function") return;
-      const button = target.closest(".tool-btn, .icon-btn, .run-btn, .run-fab, .foot-btn, .mini-btn, .nav-btn, .more-row");
+      const button = target.closest(".tool-btn, .icon-btn, .run-btn, .run-fab, .foot-btn, .mini-btn, .nav-btn, .more-row, .tree-row, .problem-row");
       if (!button || button.disabled) return;
       this.ripple(button, event);
       this.haptic(6);

@@ -1030,7 +1030,7 @@ html:not(.compact) .brand small { display: inline; }
 html.layout-drawers.compact #pages { display: block; }
 html.layout-drawers.compact .page {
   position: fixed;
-  top: 10px;
+  top: 86px;
   bottom: 84px;
   width: 86vw;
   max-width: 420px;
@@ -1046,6 +1046,7 @@ html.layout-drawers.compact #page-editor {
   width: auto; max-width: none;
   z-index: 1;
 }
+html.layout-drawers.compact .scrim { top: 86px; bottom: 84px; }
 html.layout-drawers.compact #page-files,
 html.layout-drawers.compact #page-output,
 html.layout-drawers.compact #page-more {
@@ -1059,3 +1060,19 @@ html.layout-drawers.compact #page-more {
   box-shadow: -12px 0 48px rgba(0, 0, 0, 0.45);
 }
 html.layout-drawers.compact .page.active { transform: translateX(0); }
+
+
+/* ---------------------------------------------------------------- 键盘与横屏 */
+html.keyboard-open #bottom-nav,
+html.keyboard-open #statusbar { display: none; }
+html.keyboard-open body { padding-bottom: 4px; }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  body { padding: 6px; gap: 6px; }
+  #topbar { padding: 7px 10px; }
+  #statusbar { display: none; }
+  .quick-actions { padding: 4px 8px 8px; }
+  .qa-icon { width: 48px; height: 48px; }
+  .file-tree, .more-list { padding-bottom: 8px; }
+  .page-head { padding: 8px 12px 6px; }
+}

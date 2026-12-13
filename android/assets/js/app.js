@@ -1581,6 +1581,28 @@ function bindEvents() {
   $("#btn-more").onclick = () => showPage("more");
   $("#btn-more-close").onclick = () => showPage("editor");
   $("#scrim").onclick = () => closeDrawers();
+
+  const isTypingTarget = (target) => {
+    if (!target || target.nodeType !== 1) return false;
+    if (target.isContentEditable) return true;
+    const tag = target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    return !!target.closest(".CodeMirror");
+  };
+  document.addEventListener("focusin", (event) => {
+    if (isTypingTarget(event.target)) {
+      document.documentElement.classList.add("keyboard-open");
+      setTimeout(() => Editor.refresh(), 90);
+    }
+  });
+  document.addEventListener("focusout", () => {
+    setTimeout(() => {
+      if (!isTypingTarget(document.activeElement)) {
+        document.documentElement.classList.remove("keyboard-open");
+        if (Editor.refresh) Editor.refresh();
+      }
+    }, 120);
+  });
   $$(".nav-btn").forEach((btn) => {
     btn.onclick = () => showPage(btn.dataset.goto);
   });
